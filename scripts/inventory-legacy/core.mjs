@@ -102,3 +102,34 @@ export function buildEntry({ filename, content, sequence, originalPath = filenam
     sha256: sha256(buffer),
   };
 }
+
+export function buildManifest(files, { generatedAt = new Date().toISOString(), algorithm = 'sha256' } = {}) {
+  if (!Array.isArray(files)) {
+    throw new InventoryError('files must be an array of { filename, content } records', 'INVALID_INPUT');
+  }
+  if (algorithm !== 'sha256') {
+    throw new InventoryError(`Unsupported hash algorithm: ${algorithm}`, 'UNSUPPORTED_ALGORITHM');
+  }
+  const seen = new Set();
+  const sorted = [...files].sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0));
+  const entries = sorted.map((file, index) => {
+    assertSafeFilename(file.filename);
+    if (seen.has(file.filename)) {
+      throw new InventoryError(`Duplicate filename: ${file.filename}`, 'DUPLICATE_FILENAME');
+    }
+    seen.add(file.filename);
+    if (typeof file.content !== 'string') {
+      throw new InventoryError(`Missing string content for ${file.filename}`, 'INVALID_INPUT');
+    }
+    return buildEntry({ filename: file.filename, content: file.content, sequence: index + 1 });
+  });
+  return {
+    version: MANIFEST_VERSION,
+    generatedAt,
+    algorithm,
+    corpus: 'legacy',
+    count: entries.length,
+    entries,
+  };
+}
+
