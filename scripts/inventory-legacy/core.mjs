@@ -133,3 +133,51 @@ export function buildManifest(files, { generatedAt = new Date().toISOString(), a
   };
 }
 
+export function validateManifest(manifest) {
+  if (!manifest || typeof manifest !== 'object') {
+    throw new InventoryError('Manifest must be an object', 'INVALID_MANIFEST');
+  }
+  if (manifest.version !== MANIFEST_VERSION) {
+    throw new InventoryError(`Unsupported manifest version: ${manifest.version}`, 'UNSUPPORTED_VERSION');
+  }
+  if (manifest.algorithm !== 'sha256') {
+    throw new InventoryError(`Unsupported manifest algorithm: ${manifest.algorithm}`, 'UNSUPPORTED_ALGORITHM');
+  }
+  if (!Array.isArray(manifest.entries)) {
+    throw new InventoryError('Manifest entries must be an array', 'INVALID_MANIFEST');
+  }
+  if (manifest.count !== manifest.entries.length) {
+    throw new InventoryError('Manifest count does not match entries length', 'COUNT_MISMATCH');
+  }
+  const ids = new Set();
+  const paths = new Set();
+  for (const [index, entry] of manifest.entries.entries()) {
+    if (!entry || typeof entry !== 'object') {
+      throw new InventoryError(`Entry ${index} is not an object`, 'INVALID_ENTRY');
+    }
+    if (entry.id !== makeId(index + 1) || entry.sequence !== index + 1) {
+      throw new InventoryError(`Entry ${index} has inconsistent numbering`, 'INVALID_NUMBERING');
+    }
+    if (ids.has(entry.id) || paths.has(entry.path)) {
+      throw new InventoryError(`Duplicate id or path at entry ${entry.id}`, 'DUPLICATE_ENTRY');
+    }
+    ids.add(entry.id);
+    paths.add(entry.path);
+    if (typeof entry.sha256 !== 'string' || !SHA256_PATTERN.test(entry.sha256)) {
+      throw new InventoryError(`Invalid sha256 format for ${entry.id}`, 'INVALID_CHECKSUM');
+    }
+    if (!Number.isInteger(entry.bytes) || entry.bytes < 0) {
+      throw new InventoryError(`Invalid byte length for ${entry.id}`, 'INVALID_SIZE');
+    }
+    assertSafeFilename(entry.originalPath);
+    if (!entry.path.startsWith(`${LEGACY_DIR}/`) || entry.path !== `${LEGACY_DIR}/${entry.originalPath}`) {
+      throw new InventoryError(`Unexpected target path for ${entry.id}: ${entry.path}`, 'INVALID_PATH');
+    }
+    const parsed = parseLegacyFilename(entry.originalPath);
+    if (entry.title !== parsed.title || entry.year !== parsed.year || entry.source !== parsed.source) {
+      throw new InventoryError(`Filename-derived metadata mismatch for ${entry.id}`, 'METADATA_MISMATCH');
+    }
+  }
+  return manifest;
+}
+
