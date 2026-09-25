@@ -32,3 +32,28 @@ test('migrate dry-run leaves root untouched but builds manifest', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('migrate moves files byte-for-byte and writes verifiable manifest', () => {
+  const root = sandbox();
+  try {
+    const result = migrate({ root });
+    assert.equal(result.summary.count, 2);
+    assert.equal(listRootMarkdown(root).length, 0);
+    assert.equal(listLegacyFiles(root).length, 2);
+
+    const manifest = validateManifest(JSON.parse(readFileSync(join(root, MANIFEST_PATH), 'utf8')));
+    assert.equal(summarize(manifest).byYear['2025'], 1);
+    for (const entry of manifest.entries) {
+      assert.equal(readFileSync(join(root, ...entry.path.split('/')), 'utf8'),
+        entry.originalPath.startsWith('2025') ? BODY_B : BODY_A);
+    }
+    assert.deepEqual(verify({ root }), {
+      ok: true,
+      checked: 2,
+      errors: [],
+      summary: summarize(manifest),
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
