@@ -56,3 +56,49 @@ export function parseLegacyFilename(filename) {
 
   return { title, year, source: source.trim() };
 }
+
+export function extractBodyMetadata(content) {
+  if (typeof content !== 'string') {
+    throw new InventoryError('Body metadata requires string content', 'INVALID_INPUT');
+  }
+  const headingMatch = content.match(/<h1[^>]*>([^<]+)<\/h1>/i) ?? content.match(/^#\s+(.+)$/m);
+  const timeMatch = content.match(
+    /更新时间：(\d{4})年(\d{2})月(\d{2})日(\d{2})时(\d{2})分(\d{2})秒/,
+  );
+  let updatedAt = null;
+  if (timeMatch) {
+    const [, y, mo, d, h, mi, s] = timeMatch;
+    updatedAt = `${y}-${mo}-${d}T${h}:${mi}:${s}+08:00`;
+  }
+  return {
+    heading: headingMatch ? headingMatch[1].trim() : null,
+    updatedAt,
+  };
+}
+
+export function makeId(sequence) {
+  if (!Number.isInteger(sequence) || sequence < 1) {
+    throw new InventoryError('Sequence must be a positive integer', 'INVALID_SEQUENCE');
+  }
+  return `${ID_PREFIX}${String(sequence).padStart(4, '0')}`;
+}
+
+export function buildEntry({ filename, content, sequence, originalPath = filename, path = posix.join(LEGACY_DIR, filename) }) {
+  const safe = assertSafeFilename(filename);
+  const parsed = parseLegacyFilename(safe);
+  const buffer = Buffer.from(content, 'utf8');
+  const body = extractBodyMetadata(content);
+  return {
+    id: makeId(sequence),
+    sequence,
+    originalPath,
+    path,
+    title: parsed.title,
+    year: parsed.year,
+    source: parsed.source,
+    heading: body.heading,
+    updatedAt: body.updatedAt,
+    bytes: buffer.length,
+    sha256: sha256(buffer),
+  };
+}
