@@ -91,3 +91,59 @@ function printUsage() {
   console.log('Usage: node scripts/inventory-legacy/cli.mjs <migrate|verify|inspect> [--dry-run] [--json]');
 }
 
+function main(argv) {
+  const command = argv[0];
+  const flags = new Set(argv.slice(1));
+  const asJson = flags.has('--json');
+  const output = (data) => {
+    if (asJson) console.log(JSON.stringify(data, null, 2));
+    else console.log(data);
+  };
+
+  if (flags.has('--help') || !command) {
+    printUsage();
+    return 0;
+  }
+
+  if (command === 'migrate') {
+    const result = migrate({ dryRun: flags.has('--dry-run') });
+    output(asJson ? result : {
+      mode: result.dryRun ? 'dry-run' : 'migration',
+      count: result.summary.count,
+      totalBytes: result.summary.totalBytes,
+      byYear: result.summary.byYear,
+      distinctSources: result.summary.distinctSources,
+      manifestPath: MANIFEST_PATH,
+    });
+    return 0;
+  }
+
+  if (command === 'verify') {
+    const result = verify();
+    if (!asJson) {
+      output({
+        ok: result.ok,
+        checked: result.checked,
+        count: result.summary.count,
+        errors: result.errors,
+      });
+    } else {
+      output(result);
+    }
+    return result.ok ? 0 : 1;
+  }
+
+  if (command === 'inspect') {
+    const root = REPO_ROOT;
+    const candidates = flags.has('--root') ? argv[argv.indexOf('--root') + 1] : root;
+    const files = listRootMarkdown(candidates).map((filename) => ({
+      filename,
+      content: readFileSync(join(candidates, filename), 'utf8'),
+    }));
+    const manifest = buildManifest(files);
+    output(asJson ? { summary: summarize(manifest), entries: manifest.entries.slice(0, 20) } : summarize(manifest));
+    return 0;
+  }
+
+  throw new InventoryError(`Unknown command: ${command}`, 'UNKNOWN_COMMAND');
+}
