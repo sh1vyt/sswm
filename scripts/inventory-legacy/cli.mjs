@@ -147,3 +147,12 @@ function main(argv) {
 
   throw new InventoryError(`Unknown command: ${command}`, 'UNKNOWN_COMMAND');
 }
+
+if (process.argv[1] && resolve(process.argv[1]).replace(/\\/g, sep) === fileURLToPath(import.meta.url).replace(/\\/g, sep)) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    console.error(`[inventory-legacy] ${error.code ?? 'ERROR'}: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
