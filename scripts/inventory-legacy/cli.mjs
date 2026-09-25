@@ -66,3 +66,28 @@ export function migrate({ root = REPO_ROOT, dryRun = false } = {}) {
 
   return { manifest, summary, dryRun, moved: filenames.length };
 }
+
+export function verify({ root = REPO_ROOT } = {}) {
+  const rootPath = resolve(root);
+  const manifestPath = join(rootPath, ...MANIFEST_PATH.split('/'));
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch (error) {
+    throw new InventoryError(`Cannot read manifest at ${MANIFEST_PATH}: ${error.message}`, 'MANIFEST_READ_ERROR');
+  }
+  validateManifest(manifest);
+  const actualPaths = listLegacyFiles(rootPath);
+  const remaining = listRootMarkdown(rootPath);
+  const result = verifyManifest(manifest, (path) => readFileSync(join(rootPath, ...path.split('/'))), actualPaths);
+  if (remaining.length > 0) {
+    result.ok = false;
+    result.errors.push(`Unmigrated legacy Markdown files in root: ${remaining.join(', ')}`);
+  }
+  return { ...result, summary: summarize(manifest) };
+}
+
+function printUsage() {
+  console.log('Usage: node scripts/inventory-legacy/cli.mjs <migrate|verify|inspect> [--dry-run] [--json]');
+}
+
