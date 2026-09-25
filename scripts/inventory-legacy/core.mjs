@@ -181,3 +181,74 @@ export function validateManifest(manifest) {
   return manifest;
 }
 
+export function verifyManifest(manifest, readFile, actualPaths = null) {
+  validateManifest(manifest);
+  const errors = [];
+  const expectedPaths = new Set(manifest.entries.map((entry) => entry.path));
+
+  if (actualPaths) {
+    for (const path of actualPaths) {
+      if (!expectedPaths.has(path)) {
+        errors.push(`Unexpected file in ${LEGACY_DIR}: ${path}`);
+      }
+    }
+    for (const path of expectedPaths) {
+      if (!actualPaths.includes(path)) {
+        errors.push(`Missing file in ${LEGACY_DIR}: ${path}`);
+      }
+    }
+  }
+
+  for (const entry of manifest.entries) {
+    let buffer;
+    try {
+      buffer = readFile(entry.path);
+    } catch (error) {
+      errors.push(`Cannot read ${entry.path}: ${error.message}`);
+      continue;
+    }
+    const digest = sha256(buffer);
+    if (digest !== entry.sha256) {
+      errors.push(`Checksum mismatch for ${entry.path}: expected ${entry.sha256}, got ${digest}`);
+    }
+    if (buffer.length !== entry.bytes) {
+      errors.push(`Size mismatch for ${entry.path}: expected ${entry.bytes}, got ${buffer.length}`);
+    }
+    try {
+      const body = extractBodyMetadata(buffer.toString('utf8'));
+      if (body.heading !== entry.heading || body.updatedAt !== entry.updatedAt) {
+        errors.push(`Body metadata mismatch for ${entry.path}`);
+      }
+    } catch (error) {
+      errors.push(`Cannot decode ${entry.path} as UTF-8: ${error.message}`);
+    }
+  }
+
+  return { ok: errors.length === 0, checked: manifest.entries.length, errors };
+}
+
+export function summarize(manifest) {
+  validateManifest(manifest);
+  const byYear = {};
+  const bySource = {};
+  let totalBytes = 0;
+  let missingYear = 0;
+  let updatedAtCount = 0;
+  for (const entry of manifest.entries) {
+    const year = entry.year === null ? 'unknown' : String(entry.year);
+    byYear[year] = (byYear[year] ?? 0) + 1;
+    if (entry.year === null) missingYear += 1;
+    bySource[entry.source] = (bySource[entry.source] ?? 0) + 1;
+    totalBytes += entry.bytes;
+    if (entry.updatedAt) updatedAtCount += 1;
+  }
+  return {
+    count: manifest.count,
+    totalBytes,
+    byYear,
+    bySource,
+    distinctSources: Object.keys(bySource).length,
+    missingYear,
+    updatedAtCount,
+  };
+}
