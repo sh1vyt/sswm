@@ -74,3 +74,15 @@ test('verify detects mutated legacy content and unmigrated root files', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('verify reports missing manifest and migrate rejects empty corpus', () => {
+  const root = mkdtempSync(join(tmpdir(), 'sswm-inventory-empty-'));
+  try {
+    assert.throws(() => verify({ root }), { code: 'MANIFEST_READ_ERROR' });
+    assert.throws(() => migrate({ root }), { code: 'NO_SOURCE_FILES' });
+    mkdirSync(join(root, LEGACY_DIR), { recursive: true });
+    assert.deepEqual(listLegacyFiles(root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
