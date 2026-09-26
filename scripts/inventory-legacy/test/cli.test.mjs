@@ -57,3 +57,20 @@ test('migrate moves files byte-for-byte and writes verifiable manifest', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('verify detects mutated legacy content and unmigrated root files', () => {
+  const root = sandbox();
+  try {
+    migrate({ root });
+    const first = readFileSync(join(root, LEGACY_DIR, '2026第一科普：快3技巧--优选财经.md'), 'utf8');
+    writeFileSync(join(root, LEGACY_DIR, '2026第一科普：快3技巧--优选财经.md'), `${first}变更`, 'utf8');
+    writeFileSync(join(root, '2027新文章--测试财经.md'), '新文件', 'utf8');
+
+    const result = verify({ root });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((e) => e.includes('Checksum mismatch')));
+    assert.ok(result.errors.some((e) => e.includes('Unmigrated legacy Markdown')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
