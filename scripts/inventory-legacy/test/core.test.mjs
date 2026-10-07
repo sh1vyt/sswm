@@ -37,3 +37,48 @@ test('sha256 produces known digest and rejects bad input', () => {
   assert.equal(sha256(Buffer.from('abc', 'utf8')), sha256('abc'));
   assert.throws(() => sha256(42), { code: 'INVALID_INPUT' });
 });
+
+test('assertSafeFilename rejects path traversal and non-markdown', () => {
+  assert.equal(assertSafeFilename('2026标题--来源.md'), '2026标题--来源.md');
+  for (const bad of ['../x.md', 'a/b.md', 'a\\b.md', '..', 'notes.txt', '', 'a.md\u0000']) {
+    assert.throws(() => assertSafeFilename(bad), InventoryError);
+  }
+});
+
+test('parseLegacyFilename extracts title, year and source', () => {
+  assert.deepEqual(parseLegacyFilename('2026 抖音调整公告快3回本--标准财经.md'), {
+    title: '抖音调整公告快3回本',
+    year: 2026,
+    source: '标准财经',
+  });
+  assert.deepEqual(parseLegacyFilename('2025重点归纳：快3打法--众诚财经.md'), {
+    title: '重点归纳：快3打法',
+    year: 2025,
+    source: '众诚财经',
+  });
+  assert.deepEqual(parseLegacyFilename('1分钟解读：怎么玩--法务财经.md'), {
+    title: '1分钟解读：怎么玩',
+    year: null,
+    source: '法务财经',
+  });
+});
+
+test('parseLegacyFilename reports malformed names', () => {
+  assert.throws(() => parseLegacyFilename('no-separator.md'), { code: 'INVALID_FILENAME_FORMAT' });
+  assert.throws(() => parseLegacyFilename('标题--.md'), { code: 'INVALID_FILENAME_FORMAT' });
+  assert.throws(() => parseLegacyFilename('2026--来源.md'), { code: 'EMPTY_TITLE' });
+  assert.throws(() => parseLegacyFilename('../escape--x.md'), { code: 'UNSAFE_FILENAME' });
+});
+
+test('extractBodyMetadata reads heading and timestamp with boundary handling', () => {
+  assert.deepEqual(extractBodyMetadata(SAMPLE), {
+    heading: '导师带赚，两期必中: WWW.95HF.VIP 点击注册即可',
+    updatedAt: '2026-09-06T15:28:20+08:00',
+  });
+  assert.deepEqual(extractBodyMetadata('# Markdown Title\n正文'), {
+    heading: 'Markdown Title',
+    updatedAt: null,
+  });
+  assert.deepEqual(extractBodyMetadata('无标题正文'), { heading: null, updatedAt: null });
+  assert.throws(() => extractBodyMetadata(null), { code: 'INVALID_INPUT' });
+});
