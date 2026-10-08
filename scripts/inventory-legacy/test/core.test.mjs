@@ -82,3 +82,34 @@ test('extractBodyMetadata reads heading and timestamp with boundary handling', (
   assert.deepEqual(extractBodyMetadata('无标题正文'), { heading: null, updatedAt: null });
   assert.throws(() => extractBodyMetadata(null), { code: 'INVALID_INPUT' });
 });
+
+test('makeId enforces positive integer sequence', () => {
+  assert.equal(makeId(1), 'L-0001');
+  assert.equal(makeId(12345), 'L-12345');
+  assert.throws(() => makeId(0), { code: 'INVALID_SEQUENCE' });
+  assert.throws(() => makeId(1.5), { code: 'INVALID_SEQUENCE' });
+});
+
+test('buildEntry preserves original content hash and derived metadata', () => {
+  const entry = buildEntry({ filename: fixture().filename, content: SAMPLE, sequence: 7 });
+  assert.equal(entry.id, 'L-0007');
+  assert.equal(entry.sequence, 7);
+  assert.equal(entry.path, `${LEGACY_DIR}/2026第一科普：快3技巧--优选财经.md`);
+  assert.equal(entry.title, '第一科普：快3技巧');
+  assert.equal(entry.year, 2026);
+  assert.equal(entry.source, '优选财经');
+  assert.equal(entry.sha256, sha256(SAMPLE));
+  assert.equal(entry.bytes, Buffer.byteLength(SAMPLE, 'utf8'));
+  assert.equal(entry.updatedAt, '2026-09-06T15:28:20+08:00');
+});
+
+test('buildManifest sorts entries deterministically and validates', () => {
+  const second = fixture({ filename: '2026案例巡览｜彩票快3下载--浠水财经.md', content: '另一篇正文' });
+  const first = fixture();
+  const manifest = buildManifest([second, first], { generatedAt: '2026-10-21T00:00:00.000Z' });
+  assert.equal(manifest.version, MANIFEST_VERSION);
+  assert.equal(manifest.count, 2);
+  assert.deepEqual(manifest.entries.map((e) => e.originalPath), [second.filename, first.filename]);
+  assert.deepEqual(manifest.entries.map((e) => e.id), ['L-0001', 'L-0002']);
+  assert.doesNotThrow(() => validateManifest(manifest));
+});
