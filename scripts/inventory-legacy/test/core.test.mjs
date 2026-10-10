@@ -113,3 +113,37 @@ test('buildManifest sorts entries deterministically and validates', () => {
   assert.deepEqual(manifest.entries.map((e) => e.id), ['L-0001', 'L-0002']);
   assert.doesNotThrow(() => validateManifest(manifest));
 });
+
+test('buildManifest rejects duplicates, missing content and unsupported algorithm', () => {
+  assert.throws(() => buildManifest([fixture(), fixture()]), { code: 'DUPLICATE_FILENAME' });
+  assert.throws(() => buildManifest([fixture({ content: undefined })]), { code: 'INVALID_INPUT' });
+  assert.throws(() => buildManifest([fixture()], { algorithm: 'md5' }), { code: 'UNSUPPORTED_ALGORITHM' });
+  assert.throws(() => buildManifest('not-array'), { code: 'INVALID_INPUT' });
+});
+
+test('validateManifest catches corrupted checksums, paths and numbering', () => {
+  const base = buildManifest([fixture()]);
+  const tampered = structuredClone(base);
+  tampered.entries[0].sha256 = '0'.repeat(64);
+  assert.throws(() => validateManifest(tampered), { code: 'INVALID_CHECKSUM' });
+
+  const checksumMismatch = structuredClone(base);
+  checksumMismatch.entries[0].sha256 = '0'.repeat(64);
+  assert.equal(verifyManifest(checksumMismatch, () => Buffer.from(SAMPLE)).ok, false);
+
+  const countMismatch = structuredClone(base);
+  countMismatch.count = 99;
+  assert.throws(() => validateManifest(countMismatch), { code: 'COUNT_MISMATCH' });
+
+  const badPath = structuredClone(base);
+  badPath.entries[0].path = 'elsewhere/file.md';
+  assert.throws(() => validateManifest(badPath), { code: 'INVALID_PATH' });
+
+  const badNumbering = structuredClone(base);
+  badNumbering.entries[0].sequence = 3;
+  assert.throws(() => validateManifest(badNumbering), { code: 'INVALID_NUMBERING' });
+
+  const badMetadata = structuredClone(base);
+  badMetadata.entries[0].source = '伪造来源';
+  assert.throws(() => validateManifest(badMetadata), { code: 'METADATA_MISMATCH' });
+});
