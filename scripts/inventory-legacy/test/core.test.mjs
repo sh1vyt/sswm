@@ -147,3 +147,49 @@ test('validateManifest catches corrupted checksums, paths and numbering', () => 
   badMetadata.entries[0].source = '伪造来源';
   assert.throws(() => validateManifest(badMetadata), { code: 'METADATA_MISMATCH' });
 });
+
+test('verifyManifest checks file contents, extra files and missing files', () => {
+  const manifest = buildManifest([fixture()]);
+  const path = manifest.entries[0].path;
+  const files = new Map([[path, Buffer.from(SAMPLE, 'utf8')]]);
+  const readFile = (p) => {
+    if (!files.has(p)) throw new Error('ENOENT');
+    return files.get(p);
+  };
+  assert.deepEqual(verifyManifest(manifest, readFile, [path]), { ok: true, checked: 1, errors: [] });
+
+  files.set(path, Buffer.from(`${SAMPLE}篡改`, 'utf8'));
+  const altered = verifyManifest(manifest, readFile, [path]);
+  assert.equal(altered.ok, false);
+  assert.ok(altered.errors.some((e) => e.includes('Checksum mismatch')));
+
+  files.set(path, Buffer.from(SAMPLE, 'utf8'));
+  const extra = verifyManifest(manifest, readFile, [path, `${LEGACY_DIR}/unexpected.md`]);
+  assert.equal(extra.ok, false);
+  assert.ok(extra.errors.some((e) => e.includes('Unexpected file')));
+
+  const missing = verifyManifest(manifest, readFile, []);
+  assert.equal(missing.ok, false);
+  assert.ok(missing.errors.some((e) => e.includes('Missing file')));
+
+  const unreadable = verifyManifest(buildManifest([fixture()]), () => { throw new Error('EACCES'); });
+  assert.equal(unreadable.ok, false);
+  assert.ok(unreadable.errors.some((e) => e.includes('Cannot read')));
+});
+
+test('summarize aggregates year/source counts and body metadata stats', () => {
+  const manifest = buildManifest([
+    fixture(),
+    fixture({ filename: '2025重点归纳：快3打法--众诚财经.md', content: '无更新时间的正文' }),
+    fixture({ filename: '1分钟解读：怎么玩--法务财经.md', content: SAMPLE }),
+  ]);
+  const stats = summarize(manifest);
+  assert.equal(stats.count, 3);
+  assert.equal(stats.missingYear, 1);
+  assert.equal(stats.updatedAtCount, 2);
+  assert.equal(stats.distinctSources, 3);
+  assert.equal(stats.byYear['2026'], 1);
+  assert.equal(stats.byYear['2025'], 1);
+  assert.equal(stats.byYear.unknown, 1);
+  assert.equal(stats.totalBytes, manifest.entries.reduce((sum, e) => sum + e.bytes, 0));
+});
