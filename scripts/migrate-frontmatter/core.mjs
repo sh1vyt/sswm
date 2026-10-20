@@ -252,3 +252,107 @@ export function buildIssue(legacyPath, field, code, severity, message, extra = {
   return { legacy_path: legacyPath, field, code, severity, message, ...extra };
 }
 
+export function deriveMetadata({ filename, content, sequence, id = makeId(sequence), currentYear = new Date().getFullYear() }) {
+  const safe = assertSafeFilename(filename);
+  if (typeof content !== 'string') {
+    throw new FrontmatterError(`Missing string content for ${safe}`, 'INVALID_INPUT');
+  }
+  const issues = [];
+  const parsed = parseLegacyFilename(safe);
+  const body = extractBodyMetadata(content);
+  const bodyYear = body.updatedAt ? Number(body.updatedAt.slice(0, 4)) : null;
+  let publishedYear = parsed.year;
+  let yearSource = 'filename';
+
+  if (publishedYear === null && bodyYear !== null) {
+    publishedYear = bodyYear;
+    yearSource = 'body';
+    issues.push(buildIssue(
+      safe, 'published_year', 'YEAR_INFERRED_FROM_BODY', 'warning',
+      `Filename lacks a year; inferred ${bodyYear} from body timestamp.`,
+      { value: bodyYear },
+    ));
+  } else if (publishedYear === null) {
+    issues.push(buildIssue(
+      safe, 'published_year', 'YEAR_MISSING', 'error',
+      'No parseable year in filename or body timestamp.',
+    ));
+  } else if (bodyYear !== null && bodyYear !== publishedYear) {
+    issues.push(buildIssue(
+      safe, 'published_year', 'YEAR_BODY_MISMATCH', 'warning',
+      `Filename year ${publishedYear} differs from body timestamp year ${bodyYear}.`,
+      { value: publishedYear, body_year: bodyYear },
+    ));
+  }
+  if (publishedYear !== null && publishedYear > currentYear) {
+    issues.push(buildIssue(
+      safe, 'published_year', 'YEAR_FUTURE', 'warning',
+      `Published year ${publishedYear} is later than current year ${currentYear}.`,
+      { value: publishedYear, current_year: currentYear },
+    ));
+  }
+
+  const { risk_level: riskLevel, signals } = classifyRisk(content);
+  if (signals.length > 0) {
+    issues.push(buildIssue(
+      safe, 'risk_level', 'RISK_SIGNAL', 'info',
+      `Classified as ${riskLevel} from ${signals.length} signal(s).`,
+      { value: riskLevel, signals: signals.slice(0, 8) },
+    ));
+  }
+
+  const needsReview = issues.some((issue) => issue.severity !== 'info');
+  const frontmatter = validateFrontmatter({
+    id,
+    title: parsed.title,
+    legacy_title: safe.slice(0, -3),
+    source: parsed.source,
+    published_year: publishedYear,
+    slug: makeSlug(id, parsed.title),
+    status: needsReview ? 'review' : 'archived',
+    risk_level: riskLevel,
+    legacy_path: safe,
+  });
+
+  return { frontmatter, issues, yearSource, riskSignals: signals };
+}
+
+export function buildReport({ generatedAt = new Date().toISOString(), version = FRONTMATTER_VERSION, totalFiles, processed, skipped = [], issues = [] } = {}) {
+  if (!Number.isInteger(totalFiles) || totalFiles < 0 || !Number.isInteger(processed) || processed < 0) {
+    throw new FrontmatterError('Report counters must be non-negative integers', 'INVALID_REPORT');
+  }
+  const byCode = {};
+  const bySeverity = {};
+  for (const issue of issues) {
+    byCode[issue.code] = (byCode[issue.code] ?? 0) + 1;
+    bySeverity[issue.severity] = (bySeverity[issue.severity] ?? 0) + 1;
+  }
+  return {
+    version,
+    generatedAt,
+    totalFiles,
+    processed,
+    skipped: [...skipped],
+    counts: { byCode, bySeverity },
+    issues,
+  };
+}
+
+export function validateReport(report) {
+  if (!report || typeof report !== 'object' || report.version !== FRONTMATTER_VERSION) {
+    throw new FrontmatterError('Invalid migration report version', 'INVALID_REPORT');
+  }
+  if (!Array.isArray(report.issues) || !Array.isArray(report.skipped)) {
+    throw new FrontmatterError('Migration report requires issues and skipped arrays', 'INVALID_REPORT');
+  }
+  if (!report.counts || typeof report.counts !== 'object') {
+    throw new FrontmatterError('Migration report requires counts', 'INVALID_REPORT');
+  }
+  for (const issue of report.issues) {
+    if (!issue || typeof issue.legacy_path !== 'string' || typeof issue.code !== 'string'
+        || typeof issue.severity !== 'string' || typeof issue.message !== 'string') {
+      throw new FrontmatterError('Malformed issue record', 'INVALID_REPORT');
+    }
+  }
+  return report;
+}
