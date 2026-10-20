@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sswm.local/schema/frontmatter.schema.json",
+  "title": "SSWM Legacy Content Frontmatter",
+  "description": "Field contract for frontmatter-enriched legacy Markdown documents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "legacy_title",
+    "source",
+    "published_year",
+    "slug",
+    "status",
+    "risk_level",
+    "legacy_path"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^L-[0-9]{4,}$",
+      "description": "Stable inventory identifier inherited from content/manifest.json."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "description": "Cleaned title with leading year prefix and '--<source>' suffix removed."
+    },
+    "legacy_title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400,
+      "description": "Verbatim original filename stem (without .md), including any year prefix."
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Publisher/source label parsed from the '--<source>.md' filename suffix."
+    },
+    "published_year": {
+      "type": ["integer", "null"],
+      "minimum": 1900,
+      "maximum": 2100,
+      "description": "Publication year from filename prefix; null when unparseable (requires status: review)."
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 96,
+      "description": "Deterministic URL-safe identifier derived from id and ASCII title tokens."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "review", "published", "archived"],
+      "description": "Editorial lifecycle state; legacy imports are archived or review."
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": ["low", "medium", "high"],
+      "description": "Content-risk classification derived from keyword and link signals."
+    },
+    "legacy_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Safe basename of the original legacy Markdown file in the repository root."
+    }
+  }
+}
