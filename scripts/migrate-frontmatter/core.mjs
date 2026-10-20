@@ -213,3 +213,42 @@ export function serializeFrontmatter(frontmatter) {
   return `${lines.join('\n')}\n`;
 }
 
+export function parseFrontmatter(content) {
+  if (typeof content !== 'string') {
+    throw new FrontmatterError('Frontmatter parsing requires string content', 'INVALID_INPUT');
+  }
+  const normalized = content.replace(/^\uFEFF/, '');
+  const lines = normalized.split('\n');
+  if (lines[0] !== DELIMITER) return null;
+  const endIndex = lines.findIndex((line, index) => index > 0 && line.trimEnd() === DELIMITER);
+  if (endIndex === -1) {
+    throw new FrontmatterError('Unclosed frontmatter block', 'UNCLOSED_FRONTMATTER');
+  }
+  const frontmatter = {};
+  for (let index = 1; index < endIndex; index += 1) {
+    const line = lines[index];
+    if (line.trim() === '') continue;
+    const match = line.match(/^([a-z_]+):\s*(.*)$/);
+    if (!match) {
+      throw new FrontmatterError(`Malformed frontmatter line ${index + 1}: ${line}`, 'MALFORMED_LINE');
+    }
+    const [, key, raw] = match;
+    if (Object.hasOwn(frontmatter, key)) {
+      throw new FrontmatterError(`Duplicate frontmatter field: ${key}`, 'DUPLICATE_FIELD');
+    }
+    frontmatter[key] = decodeScalar(key, raw);
+  }
+  const remaining = lines.slice(endIndex + 1);
+  const body = remaining.join('\n');
+  return { frontmatter: validateFrontmatter(frontmatter), body, bodyStart: endIndex + 1 };
+}
+
+export function stripFrontmatter(content) {
+  const parsed = parseFrontmatter(content);
+  return parsed ? parsed.body : content;
+}
+
+export function buildIssue(legacyPath, field, code, severity, message, extra = {}) {
+  return { legacy_path: legacyPath, field, code, severity, message, ...extra };
+}
+
