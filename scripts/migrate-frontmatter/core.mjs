@@ -76,3 +76,48 @@ export function makeSlug(id, title) {
   }
   return slug;
 }
+
+function formatScalar(key, value) {
+  if (value === null) return 'null';
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) {
+      throw new FrontmatterError(`Field ${key} must be an integer or null`, 'INVALID_FIELD_TYPE');
+    }
+    return String(value);
+  }
+  if (typeof value !== 'string') {
+    throw new FrontmatterError(`Field ${key} must be a string, integer or null`, 'INVALID_FIELD_TYPE');
+  }
+  if (value.includes('\r') || value.includes('\n')) {
+    throw new FrontmatterError(`Field ${key} must be a single-line scalar`, 'INVALID_FIELD_VALUE');
+  }
+  const needsQuotes = value === '' || /^[\s"']|[\s"':#]|:\s|\s$/.test(value) || value === 'null'
+    || value === 'true' || value === 'false';
+  if (!needsQuotes) return value;
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+function unquoteScalar(raw) {
+  const text = raw.trim();
+  if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
+    return text.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  if (text.startsWith("'") && text.endsWith("'") && text.length >= 2) {
+    return text.slice(1, -1);
+  }
+  return text;
+}
+
+function decodeScalar(key, raw) {
+  const value = unquoteScalar(raw);
+  if (value === 'null' && !raw.trim().startsWith('"')) return null;
+  if (key === 'published_year') {
+    if (value === null) return null;
+    if (!/^\d{4}$/.test(value)) {
+      throw new FrontmatterError(`Invalid published_year: ${value}`, 'INVALID_FIELD_VALUE');
+    }
+    return Number(value);
+  }
+  return value;
+}
+
