@@ -121,3 +121,95 @@ function decodeScalar(key, raw) {
   return value;
 }
 
+export function validateFrontmatter(frontmatter) {
+  if (!frontmatter || typeof frontmatter !== 'object' || Array.isArray(frontmatter)) {
+    throw new FrontmatterError('Frontmatter must be an object', 'INVALID_FRONTMATTER');
+  }
+  const keys = Object.keys(frontmatter);
+  const missing = REQUIRED_FIELDS.filter((field) => !Object.hasOwn(frontmatter, field));
+  if (missing.length > 0) {
+    throw new FrontmatterError(`Missing required fields: ${missing.join(', ')}`, 'MISSING_FIELDS');
+  }
+  const extra = keys.filter((key) => !REQUIRED_FIELDS.includes(key));
+  if (extra.length > 0) {
+    throw new FrontmatterError(`Unexpected fields: ${extra.join(', ')}`, 'UNKNOWN_FIELDS');
+  }
+  if (!ID_PATTERN.test(frontmatter.id)) {
+    throw new FrontmatterError(`Invalid id: ${frontmatter.id}`, 'INVALID_ID');
+  }
+  for (const field of ['title', 'legacy_title', 'source', 'legacy_path']) {
+    const value = frontmatter[field];
+    if (typeof value !== 'string' || value.trim() === '') {
+      throw new FrontmatterError(`Field ${field} must be a non-empty string`, 'INVALID_FIELD_VALUE');
+    }
+  }
+  if (frontmatter.title.length > 300 || frontmatter.legacy_title.length > 400 || frontmatter.source.length > 120) {
+    throw new FrontmatterError('Frontmatter string exceeds schema length limit', 'INVALID_FIELD_VALUE');
+  }
+  const year = frontmatter.published_year;
+  if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) {
+    throw new FrontmatterError(`Invalid published_year: ${year}`, 'INVALID_YEAR');
+  }
+  if (year === null && frontmatter.status !== 'review') {
+    throw new FrontmatterError('Null published_year requires status: review', 'YEAR_REQUIRES_REVIEW');
+  }
+  if (!SLUG_PATTERN.test(frontmatter.slug) || frontmatter.slug.length > 96) {
+    throw new FrontmatterError(`Invalid slug: ${frontmatter.slug}`, 'INVALID_SLUG');
+  }
+  if (!STATUSES.includes(frontmatter.status)) {
+    throw new FrontmatterError(`Invalid status: ${frontmatter.status}`, 'INVALID_STATUS');
+  }
+  if (!RISK_LEVELS.includes(frontmatter.risk_level)) {
+    throw new FrontmatterError(`Invalid risk_level: ${frontmatter.risk_level}`, 'INVALID_RISK_LEVEL');
+  }
+  assertSafeFilename(frontmatter.legacy_path);
+  const parsed = parseLegacyFilename(frontmatter.legacy_path);
+  if (frontmatter.title !== parsed.title || frontmatter.source !== parsed.source
+      || frontmatter.legacy_title !== frontmatter.legacy_path.slice(0, -3)) {
+    throw new FrontmatterError(
+      `Filename-derived metadata mismatch for ${frontmatter.legacy_path}`,
+      'METADATA_MISMATCH',
+    );
+  }
+  return frontmatter;
+}
+
+function checkScalarField(key, value) {
+  if (value === null) {
+    if (key !== 'published_year') {
+      throw new FrontmatterError(`Field ${key} cannot be null`, 'INVALID_FIELD_VALUE');
+    }
+    return;
+  }
+  if (typeof value === 'number') {
+    if (!Number.isInteger(value)) {
+      throw new FrontmatterError(`Field ${key} must be an integer or null`, 'INVALID_FIELD_TYPE');
+    }
+    return;
+  }
+  if (typeof value !== 'string') {
+    throw new FrontmatterError(`Field ${key} must be a string, integer or null`, 'INVALID_FIELD_TYPE');
+  }
+  if (value.includes('\r') || value.includes('\n')) {
+    throw new FrontmatterError(`Field ${key} must be a single-line scalar`, 'INVALID_FIELD_VALUE');
+  }
+}
+
+export function serializeFrontmatter(frontmatter) {
+  validateFrontmatter(frontmatter);
+  const lines = [DELIMITER];
+  for (const field of FIELD_ORDER) {
+    lines.push(`${field}: ${formatScalar(field, frontmatter[field])}`);
+  }
+  lines.push(DELIMITER);
+  // Re-validate parsed scalars so quoting / escaping cannot introduce malformed values.
+  const encoded = {};
+  for (let index = 1; index < lines.length - 1; index += 1) {
+    const [, key, raw] = lines[index].match(/^([a-z_]+):\s*(.*)$/);
+    encoded[key] = decodeScalar(key, raw);
+    checkScalarField(key, encoded[key]);
+  }
+  validateFrontmatter(encoded);
+  return `${lines.join('\n')}\n`;
+}
+
