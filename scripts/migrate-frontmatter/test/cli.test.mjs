@@ -92,3 +92,21 @@ test('migrate reports unparseable filenames and missing years in review report',
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('migrate does not overwrite invalid existing frontmatter and reports it', () => {
+  const { root } = sandbox();
+  try {
+    mkdirSync(join(root, LEGACY_DIR), { recursive: true });
+    const target = join(root, LEGACY_DIR, NAME_B);
+    writeFileSync(target, '---\nid: L-0002\n---\n已存在正文', 'utf8');
+    const result = migrate({ root, currentYear: 2026 });
+    assert.equal(result.processed, 1);
+    assert.equal(result.report.counts.byCode.FRONTMATTER_INVALID, 1);
+    assert.equal(readFileSync(target, 'utf8'), '---\nid: L-0002\n---\n已存在正文');
+    const check = verify({ root });
+    assert.equal(check.ok, false);
+    assert.ok(check.errors.some((error) => error.includes('MISSING_FIELDS')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
