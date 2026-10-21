@@ -200,3 +200,62 @@ export function verify({ root = REPO_ROOT } = {}) {
     errors,
   };
 }
+
+function printUsage() {
+  console.log('Usage: node scripts/migrate-frontmatter/cli.mjs <migrate|verify|inspect> [--dry-run] [--json] [--root <dir>]');
+}
+
+function main(argv) {
+  const command = argv[0];
+  const rootIndex = argv.indexOf('--root');
+  const root = rootIndex >= 0 && argv[rootIndex + 1] ? resolve(argv[rootIndex + 1]) : REPO_ROOT;
+  const flags = new Set(argv.slice(1));
+  const asJson = flags.has('--json');
+  const output = (data) => {
+    if (asJson) console.log(JSON.stringify(data, null, 2));
+    else console.log(data);
+  };
+
+  if (flags.has('--help') || !command) {
+    printUsage();
+    return 0;
+  }
+
+  if (command === 'migrate') {
+    const result = migrate({ root, dryRun: flags.has('--dry-run') });
+    output(asJson ? result : {
+      mode: result.dryRun ? 'dry-run' : 'migration',
+      totalFiles: result.totalFiles,
+      processed: result.processed,
+      skipped: result.skipped,
+      issuesByCode: result.report.counts.byCode,
+      reportPath: result.reportPath,
+    });
+    return 0;
+  }
+
+  if (command === 'verify') {
+    const result = verify({ root });
+    output(asJson ? result : {
+      ok: result.ok,
+      checked: result.checked,
+      statuses: result.statuses,
+      riskLevels: result.riskLevels,
+      errors: result.errors.slice(0, 20),
+    });
+    return result.ok ? 0 : 1;
+  }
+
+  if (command === 'inspect') {
+    const filenames = listRootMarkdown(root);
+    const preview = filenames.slice(0, 20).map((filename, index) => ({
+      filename,
+      content: readFileSync(join(root, filename), 'utf8'),
+      sequence: index + 1,
+    })).map(({ filename, content, sequence }) => deriveMetadata({ filename, content, sequence }).frontmatter);
+    output(asJson ? { total: filenames.length, preview } : { total: filenames.length, sample: preview.slice(0, 3) });
+    return 0;
+  }
+
+  throw new FrontmatterError(`Unknown command: ${command}`, 'UNKNOWN_COMMAND');
+}
