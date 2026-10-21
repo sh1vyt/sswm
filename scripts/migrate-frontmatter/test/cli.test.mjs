@@ -45,3 +45,50 @@ test('migrate dry-run writes nothing but produces full report and entries', () =
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('migrate writes frontmatter preserving body and manifest IDs, and verifies cleanly', () => {
+  const { root, manifest } = sandbox();
+  try {
+    const result = migrate({ root, currentYear: 2026 });
+    assert.equal(result.processed, 2);
+    assert.equal(listRootMarkdown(root).length, 2);
+    assert.equal(listLegacyMarkdown(root).length, 2);
+
+    const manifestIds = new Map(manifest.entries.map((e) => [e.originalPath, e.id]));
+    for (const entry of result.entries) {
+      const raw = readFileSync(join(root, ...entry.path.split('/')), 'utf8');
+      const parsed = parseFrontmatter(raw);
+      assert.equal(parsed.frontmatter.id, manifestIds.get(entry.frontmatter.legacy_path));
+      assert.equal(parsed.body, entry.frontmatter.legacy_path === NAME_A ? BODY_A : BODY_B);
+      assert.equal(parsed.frontmatter.status, entry.frontmatter.legacy_path === NAME_A ? 'review' : 'archived');
+    }
+    const report = validateReport(JSON.parse(readFileSync(join(root, REPORT_PATH), 'utf8')));
+    assert.equal(report.processed, 2);
+    assert.deepEqual(verify({ root }), {
+      ok: true,
+      checked: 2,
+      statuses: { archived: 1, review: 1, published: 0, draft: 0 },
+      riskLevels: { low: 1, medium: 0, high: 1 },
+      errors: [],
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migrate reports unparseable filenames and missing years in review report', () => {
+  const { root } = sandbox();
+  try {
+    writeFileSync(join(root, 'malformed-name.md'), '无年份正文', 'utf8');
+    writeFileSync(join(root, '1分钟解读：怎么玩--法务财经.md'), '无年份正文', 'utf8');
+    const result = migrate({ root, currentYear: 2026 });
+    assert.equal(result.skipped, 1);
+    assert.equal(result.report.counts.byCode.INVALID_FILENAME_FORMAT, 1);
+    assert.equal(result.report.counts.byCode.YEAR_MISSING, 1);
+    assert.ok(result.report.issues.some((issue) => issue.code === 'YEAR_MISSING'
+      && issue.legacy_path === '1分钟解读：怎么玩--法务财经.md'));
+    assert.equal(verify({ root }).ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
