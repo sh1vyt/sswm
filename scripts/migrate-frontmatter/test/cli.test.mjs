@@ -110,3 +110,43 @@ test('migrate does not overwrite invalid existing frontmatter and reports it', (
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('verify detects body drift and duplicate ids', () => {
+  const { root } = sandbox({ withManifest: false });
+  try {
+    migrate({ root, currentYear: 2026 });
+    const firstPath = join(root, LEGACY_DIR, NAME_A);
+    const first = readFileSync(firstPath, 'utf8');
+    writeFileSync(firstPath, `${first}篡改`, 'utf8');
+    const secondPath = join(root, LEGACY_DIR, NAME_B);
+    const parsed = parseFrontmatter(readFileSync(secondPath, 'utf8'));
+    writeFileSync(secondPath, readFileSync(secondPath, 'utf8')
+      .replace(`id: ${parsed.frontmatter.id}`, 'id: L-0001'), 'utf8');
+
+    const result = verify({ root });
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((error) => error.includes('Duplicate id L-0001')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('migrate rejects empty corpus and assigns sequential ids without manifest', () => {
+  const empty = mkdtempSync(join(tmpdir(), 'sswm-frontmatter-empty-'));
+  try {
+    assert.throws(() => migrate({ root: empty }), { code: 'NO_SOURCE_FILES' });
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+  const { root } = sandbox({ withManifest: false });
+  try {
+    const result = migrate({ root, currentYear: 2026 });
+    assert.deepEqual(result.entries.map((e) => e.frontmatter.id), ['L-0001', 'L-0002']);
+    assert.equal(summarize(buildManifest([
+      { filename: NAME_A, content: BODY_A },
+      { filename: NAME_B, content: BODY_B },
+    ])).count, 2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
