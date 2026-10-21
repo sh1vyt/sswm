@@ -27,3 +27,21 @@ function sandbox({ withManifest = true } = {}) {
   }
   return { root, manifest: null };
 }
+
+test('migrate dry-run writes nothing but produces full report and entries', () => {
+  const { root } = sandbox();
+  try {
+    const result = migrate({ root, dryRun: true, currentYear: 2026 });
+    assert.equal(result.dryRun, true);
+    assert.equal(result.totalFiles, 2);
+    assert.equal(result.processed, 2);
+    assert.equal(listRootMarkdown(root).length, 2);
+    assert.equal(listLegacyMarkdown(root).length, 0);
+    assert.throws(() => readFileSync(join(root, REPORT_PATH)), { code: 'ENOENT' });
+    assert.deepEqual(result.entries.map((e) => e.frontmatter.id), ['L-0001', 'L-0002']);
+    assert.ok(result.report.counts.byCode.RISK_SIGNAL >= 1);
+    validateReport(result.report);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
