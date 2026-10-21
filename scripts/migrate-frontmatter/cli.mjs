@@ -151,3 +151,52 @@ export function migrate({ root = REPO_ROOT, dryRun = false, currentYear = new Da
     entries: outputs.map(({ frontmatter, path }) => ({ path, frontmatter })),
   };
 }
+
+export function verify({ root = REPO_ROOT } = {}) {
+  const paths = listLegacyMarkdown(root);
+  const manifestIds = loadManifestIds(root);
+  const manifestBodies = new Map();
+  if (manifestIds) {
+    for (const entry of JSON.parse(readFileSync(join(root, ...MANIFEST_PATH.split('/')), 'utf8')).entries) {
+      manifestBodies.set(posix.join(LEGACY_DIR, entry.originalPath), entry.sha256);
+    }
+  }
+  const errors = [];
+  const ids = new Set();
+  const slugs = new Set();
+  const statuses = { archived: 0, review: 0, published: 0, draft: 0 };
+  const riskLevels = { low: 0, medium: 0, high: 0 };
+
+  for (const path of paths) {
+    const content = readFileSync(join(root, ...path.split('/')), 'utf8');
+    let parsed;
+    try {
+      parsed = parseFrontmatter(content);
+    } catch (error) {
+      errors.push(`${path}: ${error.code} - ${error.message}`);
+      continue;
+    }
+    const { frontmatter, body } = parsed;
+    if (ids.has(frontmatter.id)) errors.push(`Duplicate id ${frontmatter.id} at ${path}`);
+    if (slugs.has(frontmatter.slug)) errors.push(`Duplicate slug ${frontmatter.slug} at ${path}`);
+    ids.add(frontmatter.id);
+    slugs.add(frontmatter.slug);
+    statuses[frontmatter.status] += 1;
+    riskLevels[frontmatter.risk_level] += 1;
+    if (manifestIds && !manifestIds.has(frontmatter.legacy_path)) {
+      errors.push(`Unknown legacy_path ${frontmatter.legacy_path} at ${path}`);
+    }
+    const expectedHash = manifestBodies.get(path);
+    if (expectedHash && sha256(body) !== expectedHash) {
+      errors.push(`Body drift at ${path}: expected sha256 ${expectedHash}, got ${sha256(body)}`);
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    checked: paths.length,
+    statuses,
+    riskLevels,
+    errors,
+  };
+}
