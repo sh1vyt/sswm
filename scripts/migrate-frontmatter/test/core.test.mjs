@@ -91,3 +91,24 @@ test('serializeFrontmatter and parseFrontmatter round-trip scalars and body verb
   assert.equal(parsed.body, BODY);
   assert.equal(stripFrontmatter(`${serialized}${BODY}`), BODY);
 });
+
+test('parseFrontmatter returns null for plain body or rejects malformed blocks', () => {
+  assert.equal(parseFrontmatter('正文'), null);
+  assert.equal(stripFrontmatter('正文'), '正文');
+  assert.throws(() => parseFrontmatter('---\nid: L-0001\n正文'), { code: 'UNCLOSED_FRONTMATTER' });
+  assert.throws(() => parseFrontmatter('---\nnot a field\n---\n正文'), { code: 'MALFORMED_LINE' });
+  assert.throws(() => parseFrontmatter('---\nid: L-0001\nid: L-0002\n---\n正文'), { code: 'DUPLICATE_FIELD' });
+  assert.throws(() => parseFrontmatter('---\n---\n正文'), { code: 'MISSING_FIELDS' });
+  assert.throws(() => parseFrontmatter(null), { code: 'INVALID_INPUT' });
+  assert.throws(() => serializeFrontmatter({ ...validFrontmatter(), title: '多行\n标题' }), { code: 'INVALID_FIELD_VALUE' });
+});
+
+test('deriveMetadata extracts year from filename and records body mismatch', () => {
+  const result = deriveMetadata({ filename: FILENAME, content: BODY, sequence: 1, currentYear: 2026 });
+  assert.equal(result.frontmatter.published_year, 2026);
+  assert.equal(result.frontmatter.status, 'review');
+  assert.equal(result.frontmatter.id, 'L-0001');
+  assert.equal(result.yearSource, 'filename');
+  assert.ok(result.issues.some((issue) => issue.code === 'RISK_SIGNAL'));
+  assert.ok(result.issues.some((issue) => issue.code === 'YEAR_BODY_MISMATCH'));
+});
