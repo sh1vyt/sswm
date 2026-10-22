@@ -112,3 +112,39 @@ test('deriveMetadata extracts year from filename and records body mismatch', () 
   assert.ok(result.issues.some((issue) => issue.code === 'RISK_SIGNAL'));
   assert.ok(result.issues.some((issue) => issue.code === 'YEAR_BODY_MISMATCH'));
 });
+
+test('deriveMetadata infers year from body and flags missing/future years', () => {
+  const inferred = deriveMetadata({ filename: '1分钟解读：怎么玩--法务财经.md', content: BODY, sequence: 2, currentYear: 2026 });
+  assert.equal(inferred.frontmatter.published_year, 2026);
+  assert.equal(inferred.frontmatter.status, 'review');
+  assert.ok(inferred.issues.some((issue) => issue.code === 'YEAR_INFERRED_FROM_BODY'));
+
+  const missing = deriveMetadata({ filename: '1分钟解读：怎么玩--法务财经.md', content: '无年份正文', sequence: 3, currentYear: 2026 });
+  assert.equal(missing.frontmatter.published_year, null);
+  assert.equal(missing.frontmatter.status, 'review');
+  assert.ok(missing.issues.some((issue) => issue.code === 'YEAR_MISSING'));
+
+  const future = deriveMetadata({ filename: '2027官方汇总：极速快3网站--明远财经.md', content: BODY, sequence: 4, currentYear: 2026 });
+  assert.equal(future.frontmatter.published_year, 2027);
+  assert.ok(future.issues.some((issue) => issue.code === 'YEAR_FUTURE'));
+  assert.ok(future.issues.some((issue) => issue.code === 'YEAR_BODY_MISMATCH'));
+});
+
+test('deriveMetadata marks clean records archived', () => {
+  const result = deriveMetadata({ filename: '2026财经观察--测试财经.md', content: '普通财经观察', sequence: 5, currentYear: 2026 });
+  assert.equal(result.frontmatter.status, 'archived');
+  assert.equal(result.frontmatter.risk_level, 'low');
+  assert.deepEqual(result.issues, []);
+});
+
+test('buildReport aggregates issue counts and validateReport checks structure', () => {
+  const issue = buildIssue(FILENAME, 'published_year', 'YEAR_MISSING', 'error', 'no year');
+  const report = buildReport({ totalFiles: 2, processed: 1, skipped: [{ legacy_path: 'bad.md', reason: 'X' }], issues: [issue] });
+  assert.equal(report.counts.byCode.YEAR_MISSING, 1);
+  assert.equal(report.counts.bySeverity.error, 1);
+  assert.equal(report.skipped.length, 1);
+  assert.deepEqual(validateReport(report), report);
+  assert.throws(() => buildReport({ totalFiles: -1, processed: 0 }), { code: 'INVALID_REPORT' });
+  assert.throws(() => validateReport({ version: 99, issues: [], skipped: [], counts: {} }), { code: 'INVALID_REPORT' });
+  assert.throws(() => validateReport({ ...report, issues: [{}] }), { code: 'INVALID_REPORT' });
+});
