@@ -48,3 +48,17 @@ legacy_path: 1分钟解读：幸运快3大小单双怎么玩--法务财经.md
 4. `legacy_path` 必须是安全 Markdown basename（拒绝 `/`、`\`、`\0`、`.`、`..`）。
 5. 文件名派生字段（`title`、`source`、`legacy_title`）必须与 `legacy_path` 一致，防止手工篡改造成溯源断链。
 
+## 复核报告
+
+迁移脚本将所有无法解析、推断或冲突的字段写入 `reports/frontmatter-migration.json`：
+
+- `YEAR_MISSING`：文件名与正文均无年份，`published_year: null`。
+- `YEAR_INFERRED_FROM_BODY`：年份由正文时间戳推断，需人工确认。
+- `YEAR_FUTURE`：年份晚于运行年份，需人工确认（语料中存在 2027 年标题）。
+- `YEAR_BODY_MISMATCH`：文件名年份与正文时间戳年份不一致。
+- `RISK_SIGNAL`：命中风险关键词或外链，记录 `risk_level` 与命中信号。
+- `INVALID_FILENAME`：旧文件名不符合 `<title>--<source>.md` 结构，跳过迁移并记入报告。
+- `FRONTMATTER_INVALID`：目标文件已存在无法解析的 frontmatter，记入报告后不覆盖正文。
+
+每条记录包含 `legacy_path`、`field`、`code`、`severity`、`message` 与可选的 `value`，便于逐条复核。
+
