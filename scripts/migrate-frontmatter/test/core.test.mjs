@@ -56,3 +56,38 @@ test('classifyRisk distinguishes high, medium and low signals', () => {
   assert.deepEqual(classifyRisk('普通财经观察'), { risk_level: 'low', signals: [] });
   assert.throws(() => classifyRisk(null), { code: 'INVALID_INPUT' });
 });
+
+test('makeSlug enforces id pattern and produces deterministic ASCII slug', () => {
+  assert.equal(makeSlug('L-0001', '2026第一科普：Quick 3 Tips'), 'l-0001-quick-3-tips');
+  assert.equal(makeSlug('L-0001', '中文标题'), 'l-0001');
+  assert.throws(() => makeSlug('bad', '标题'), { code: 'INVALID_ID' });
+  assert.throws(() => makeSlug('L-0001', null), { code: 'INVALID_INPUT' });
+});
+
+test('validateFrontmatter checks required fields, types and filename consistency', () => {
+  assert.deepEqual(validateFrontmatter(validFrontmatter()), validFrontmatter());
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), title: undefined }), { code: 'MISSING_FIELDS' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), extra: 1 }), { code: 'UNKNOWN_FIELDS' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), id: 'X-1' }), { code: 'INVALID_ID' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), published_year: 1850 }), { code: 'INVALID_YEAR' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), published_year: null }), { code: 'YEAR_REQUIRES_REVIEW' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), published_year: 2026.5 }), { code: 'INVALID_YEAR' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), slug: 'Bad_Slug' }), { code: 'INVALID_SLUG' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), status: 'live' }), { code: 'INVALID_STATUS' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), risk_level: 'extreme' }), { code: 'INVALID_RISK_LEVEL' });
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), legacy_path: '../x--y.md' }), InventoryError);
+  assert.throws(() => validateFrontmatter({ ...validFrontmatter(), title: '篡改标题' }), { code: 'METADATA_MISMATCH' });
+  assert.doesNotThrow(() => validateFrontmatter({
+    ...validFrontmatter(), published_year: null, status: 'review',
+  }));
+});
+
+test('serializeFrontmatter and parseFrontmatter round-trip scalars and body verbatim', () => {
+  const fm = validFrontmatter({ title: '第一科普：快3技巧: 说明' });
+  const serialized = serializeFrontmatter(fm);
+  assert.ok(serialized.startsWith('---\nid: L-0001\n'));
+  const parsed = parseFrontmatter(`${serialized}${BODY}`);
+  assert.deepEqual(parsed.frontmatter, fm);
+  assert.equal(parsed.body, BODY);
+  assert.equal(stripFrontmatter(`${serialized}${BODY}`), BODY);
+});
