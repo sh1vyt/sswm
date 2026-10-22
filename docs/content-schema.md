@@ -62,3 +62,12 @@ legacy_path: 1分钟解读：幸运快3大小单双怎么玩--法务财经.md
 
 每条记录包含 `legacy_path`、`field`、`code`、`severity`、`message` 与可选的 `value`，便于逐条复核。
 
+## 使用方式
+
+```bash
+node scripts/migrate-frontmatter/cli.mjs migrate --dry-run --json
+node scripts/migrate-frontmatter/cli.mjs migrate
+node scripts/migrate-frontmatter/cli.mjs verify --json
+```
+
+迁移以仓库根目录的原始文件为只读输入，将补全元数据后的副本写入 `content/legacy/`，因此 `content/manifest.json` 中记录的原文件校验和仍可用于核对根目录基线。
