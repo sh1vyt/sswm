@@ -40,3 +40,11 @@ legacy_path: 1分钟解读：幸运快3大小单双怎么玩--法务财经.md
 | `risk_level` | enum | 是 | `low` / `medium` / `high`，由关键词与链接信号加权判定，判定依据写入复核报告。 |
 | `legacy_path` | string | 是 | 原始旧文件名（仓库根目录相对路径，安全 basename，不含路径分隔符）。 |
 
+## 校验规则
+
+1. 必填字段齐全且无额外字段；字符串字段非空并满足长度上限。
+2. `published_year` 为 `1900..2100` 的整数或 `null`；为 `null` 时 `status` 必须为 `review`。
+3. `slug` 仅包含小写字母、数字与连字符，且不以连字符开头或结尾。
+4. `legacy_path` 必须是安全 Markdown basename（拒绝 `/`、`\`、`\0`、`.`、`..`）。
+5. 文件名派生字段（`title`、`source`、`legacy_title`）必须与 `legacy_path` 一致，防止手工篡改造成溯源断链。
+
