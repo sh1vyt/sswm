@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "input": ".",
+  "output": "catalog/catalog.json",
+  "strict": false,
+  "scanner": {
+    "extensions": [".md"],
+    "requireLegacySeparator": true,
+    "ignore": ["node_modules", ".git", "content", "catalog", "docs", "scripts", "reports", "config"]
+  },
+  "parser": {
+    "headingPattern": "<h1[^>]*>([^<]+)<\\/h1>",
+    "fallbackHeadingPattern": "^#\\s+(.+)$",
+    "timestampPattern": "更新时间：(\\d{4})年(\\d{2})月(\\d{2})日(\\d{2})时(\\d{2})分(\\d{2})秒",
+    "linkPattern": "https?:\\/\\/|www\\."
+  },
+  "normalizer": {
+    "idPrefix": "C-",
+    "idWidth": 4,
+    "slugMaxLength": 96,
+    "slugTokenLimit": 3,
+    "timezone": "+08:00",
+    "status": "review",
+    "defaultRiskLevel": "low",
+    "highRiskSignals": [
+      "导师带赚", "包赚", "包赔", "稳赚", "必中", "上岸", "回本",
+      "存款", "返利", "赔率", "开户", "注册", "投注", "购彩", "下注", "倍投"
+    ],
+    "mediumRiskSignals": ["快3", "彩票", "计划", "预测", "技巧", "平台", "官网", "app", "软件"]
+  },
+  "catalog": {
+    "schemaVersion": 1,
+    "indent": 2,
+    "trailingNewline": true,
+    "deterministic": true
+  }
+}
