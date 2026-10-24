@@ -43,3 +43,15 @@ export function assertSafeBasename(basename) {
   return basename;
 }
 
+export function assertStringArray(value, name, code = 'INVALID_CONFIG') {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string' || item === '')) {
+    throw new PipelineError(`${name} must be an array of non-empty strings`, code);
+  }
+  return value;
+}
+
+export function compareStrings(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
