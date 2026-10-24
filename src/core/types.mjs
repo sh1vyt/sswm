@@ -32,3 +32,14 @@ export function assertNonNegativeInteger(value, name, code = 'INVALID_INPUT') {
   return value;
 }
 
+export function assertSafeBasename(basename) {
+  assertNonEmptyString(basename, 'Filename', 'INVALID_FILENAME');
+  if (basename.includes('/') || basename.includes('\\') || basename.includes('\0')) {
+    throw new PipelineError(`Unsafe path separators in filename: ${basename}`, 'UNSAFE_FILENAME');
+  }
+  if (basename === '.' || basename === '..' || !basename.endsWith('.md')) {
+    throw new PipelineError(`Expected a Markdown basename: ${basename}`, 'INVALID_FILENAME');
+  }
+  return basename;
+}
+
