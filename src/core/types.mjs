@@ -18,3 +18,17 @@ export function assertObject(value, name, code = 'INVALID_OPTIONS') {
   return value;
 }
 
+export function assertNonEmptyString(value, name, code = 'INVALID_INPUT') {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new PipelineError(`${name} must be a non-empty string`, code);
+  }
+  return value;
+}
+
+export function assertNonNegativeInteger(value, name, code = 'INVALID_INPUT') {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new PipelineError(`${name} must be a non-negative integer`, code);
+  }
+  return value;
+}
+
