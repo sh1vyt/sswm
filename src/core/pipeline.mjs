@@ -56,3 +56,39 @@ export function resolvePipelineOptions({
  * Deterministic by default: no timestamps in output unless explicitly provided,
  * all records sorted by legacyPath, IDs assigned by sorted order.
  */
+export function runPipeline(overrides = {}) {
+  assertObject(overrides, 'Pipeline options');
+  const opts = resolvePipelineOptions(overrides);
+  const scanned = scanSources({
+    input: opts.input,
+    root: opts.root,
+    ...opts.scanner,
+  });
+  if (scanned.length === 0) {
+    throw new PipelineError(`No legacy Markdown sources found in ${opts.input}`, 'NO_SOURCE_FILES');
+  }
+
+  const rawRecords = scanned.map((source) => {
+    const content = opts.readFile(source.absolutePath, 'utf8');
+    return { ...source, content };
+  });
+  const { documents, errors: parseErrors } = parseSourceBatch(rawRecords, {
+    options: opts.parser,
+    strict: opts.strict,
+  });
+  if (opts.strict && parseErrors.length > 0) {
+    throw new PipelineError(`${parseErrors.length} document(s) failed strict parsing`, 'STRICT_PARSE_ERROR', parseErrors);
+  }
+
+  const contentByPath = new Map(rawRecords.map((record) => [record.relativePath, record.content]));
+  const entries = normalizeBatch(documents, {
+    options: opts.normalizer,
+    contentByPath,
+  });
+  const catalog = buildCatalog(entries, {
+    options: opts.catalog,
+    generatedAt: opts.generatedAt,
+  });
+  const outputPath = writeCatalog(catalog, opts.output, opts.catalog);
+  return { catalog, outputPath, scanned: scanned.length, errors: parseErrors };
+}
