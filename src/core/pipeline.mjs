@@ -50,3 +50,9 @@ export function resolvePipelineOptions({
     readFile,
   };
 }
+
+/**
+ * Execute the full scan -> parse -> normalize -> catalog pipeline.
+ * Deterministic by default: no timestamps in output unless explicitly provided,
+ * all records sorted by legacyPath, IDs assigned by sorted order.
+ */
