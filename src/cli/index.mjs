@@ -37,3 +37,20 @@ export function parseArgs(argv) {
   }
   return options;
 }
+
+export function printUsage() {
+  return [
+    'Usage: node src/cli/index.mjs [options]',
+    '',
+    'Scan legacy Markdown files and generate a deterministic catalog.',
+    '',
+    'Options:',
+    '  --input <path>    Input directory or Markdown file (default: config value ".")',
+    '  --output <path>   Output catalog JSON path (default: config value)',
+    '  --strict          Fail on unparseable filenames or invalid source content',
+    '  --config <path>   Pipeline config JSON (default: config/pipeline.json)',
+    '  --root <path>     Root directory for resolving relative paths (default: cwd)',
+    '  -h, --help        Show this help text',
+  ].join('\n');
+}
+
