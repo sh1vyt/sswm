@@ -54,3 +54,41 @@ export function printUsage() {
   ].join('\n');
 }
 
+export function main(argv = process.argv.slice(2), { stdout = console.log, stderr = console.error } = {}) {
+  let options;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    stderr(`[pipeline] ${error.code}: ${error.message}`);
+    stderr(printUsage());
+    return 1;
+  }
+  if (options.help) {
+    stdout(printUsage());
+    return 0;
+  }
+
+  const root = resolve(options.root);
+  const configPath = options.config ? resolve(root, options.config) : resolve(root, DEFAULT_CONFIG_PATH);
+  try {
+    const result = runPipeline({
+      root,
+      configPath,
+      input: options.input,
+      output: options.output,
+      strict: options.strict,
+    });
+    stdout(JSON.stringify({
+      count: result.catalog.count,
+      output: result.outputPath,
+      scanned: result.scanned,
+      errors: result.errors,
+      summary: result.catalog.summary,
+    }, null, 2));
+    return result.errors.length > 0 && options.strict ? 1 : 0;
+  } catch (error) {
+    const code = error instanceof PipelineError ? error.code : 'UNEXPECTED_ERROR';
+    stderr(`[pipeline] ${code}: ${error.message}`);
+    return 1;
+  }
+}
