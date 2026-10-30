@@ -108,3 +108,14 @@ export function serializeCatalog(catalog, options = {}) {
   const body = JSON.stringify(catalog, null, opts.indent);
   return opts.trailingNewline ? `${body}\n` : body;
 }
+
+export function writeCatalog(catalog, outputPath, options = {}) {
+  if (typeof outputPath !== 'string' || outputPath.trim() === '') {
+    throw new PipelineError('Output path must be a non-empty string', 'INVALID_OUTPUT');
+  }
+  const target = isAbsolute(outputPath) ? outputPath : resolve(outputPath);
+  const contents = serializeCatalog(catalog, options);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, contents, 'utf8');
+  return target;
+}
