@@ -99,3 +99,55 @@ export function normalizeYear(year, updatedAt, currentYear = new Date().getFullY
   return { year: resolved, yearSource: source, issues };
 }
 
+export function classifyRisk(content, options = {}) {
+  if (typeof content !== 'string') {
+    throw new PipelineError('Risk classification requires string content', 'INVALID_INPUT');
+  }
+  const opts = resolveNormalizerOptions(options);
+  const lower = content.toLowerCase();
+  const signals = [];
+  for (const word of opts.highRiskSignals) {
+    if (lower.includes(word.toLowerCase())) signals.push(`high:${word}`);
+  }
+  if (signals.length > 0) return { riskLevel: 'high', signals };
+  for (const word of opts.mediumRiskSignals) {
+    if (lower.includes(word.toLowerCase())) signals.push(`medium:${word}`);
+  }
+  if (signals.length > 0) return { riskLevel: 'medium', signals };
+  return { riskLevel: opts.defaultRiskLevel, signals: [] };
+}
+
+export function normalizeDocument(document, { sequence = 1, options = {}, content = '', currentYear = new Date().getFullYear() } = {}) {
+  assertObject(document, 'Document', 'INVALID_DOCUMENT');
+  const opts = resolveNormalizerOptions(options);
+  const title = normalizeTitle(document.title);
+  const source = normalizeSource(document.source);
+  const id = makeId(sequence, opts);
+  const slug = makeSlug(id, title, opts);
+  const yearInfo = normalizeYear(document.year, document.updatedAt, currentYear);
+  const risk = classifyRisk(content || '', opts);
+  const issues = [...yearInfo.issues];
+  if (risk.signals.length > 0) {
+    issues.push({ field: 'risk_level', code: 'RISK_SIGNAL', severity: 'info' });
+  }
+  const needsReview = issues.some((issue) => issue.severity !== 'info');
+  return {
+    id,
+    sequence,
+    slug,
+    title,
+    source,
+    publishedYear: yearInfo.year,
+    yearSource: yearInfo.yearSource,
+    heading: document.heading ?? null,
+    updatedAt: document.updatedAt ?? null,
+    status: needsReview ? 'review' : opts.status,
+    riskLevel: risk.riskLevel,
+    riskSignals: risk.signals,
+    hasExternalLink: Boolean(document.hasExternalLink),
+    legacyPath: document.legacyPath ?? document.filename,
+    bytes: document.bytes ?? 0,
+    sha256: document.sha256 ?? null,
+    issues,
+  };
+}
