@@ -40,3 +40,28 @@ export function resolveNormalizerOptions(options = {}) {
   }
   return merged;
 }
+
+export function normalizeTitle(title) {
+  const normalized = assertNonEmptyString(title, 'Title', 'EMPTY_TITLE').replace(/\s+/g, ' ').trim();
+  if (normalized.length > 300) {
+    throw new PipelineError('Title exceeds 300 characters', 'TITLE_TOO_LONG');
+  }
+  return normalized;
+}
+
+export function normalizeSource(source) {
+  const normalized = assertNonEmptyString(source, 'Source', 'EMPTY_SOURCE').replace(/\s+/g, ' ').trim();
+  if (normalized.length > 120) {
+    throw new PipelineError('Source exceeds 120 characters', 'SOURCE_TOO_LONG');
+  }
+  return normalized;
+}
+
+export function makeId(sequence, options = {}) {
+  const opts = resolveNormalizerOptions(options);
+  if (!Number.isInteger(sequence) || sequence < 1) {
+    throw new PipelineError('Sequence must be a positive integer', 'INVALID_SEQUENCE');
+  }
+  return `${opts.idPrefix}${String(sequence).padStart(opts.idWidth, '0')}`;
+}
+
