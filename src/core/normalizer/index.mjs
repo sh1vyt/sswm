@@ -65,3 +65,37 @@ export function makeId(sequence, options = {}) {
   return `${opts.idPrefix}${String(sequence).padStart(opts.idWidth, '0')}`;
 }
 
+export function makeSlug(id, title, options = {}) {
+  const opts = resolveNormalizerOptions(options);
+  assertNonEmptyString(id, 'id', 'INVALID_ID');
+  const rawTokens = (title ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const tokens = rawTokens.filter((token, index) => index !== 0 || !/^(19|20)\d{2}$/.test(token));
+  const parts = [id.toLowerCase(), ...tokens.slice(0, opts.slugTokenLimit)];
+  const slug = parts.join('-').slice(0, opts.slugMaxLength).replace(/-+$/, '');
+  if (!SLUG_PATTERN.test(slug)) {
+    throw new PipelineError(`Unable to build slug for ${id}`, 'INVALID_SLUG');
+  }
+  return slug;
+}
+
+export function normalizeYear(year, updatedAt, currentYear = new Date().getFullYear()) {
+  let resolved = year ?? null;
+  let source = year === null ? null : 'filename';
+  const issues = [];
+  if (resolved !== null && (!Number.isInteger(resolved) || resolved < 1900 || resolved > 2100)) {
+    throw new PipelineError(`Invalid published year: ${resolved}`, 'INVALID_YEAR');
+  }
+  if (resolved === null && updatedAt) {
+    resolved = Number(updatedAt.slice(0, 4));
+    source = 'body';
+    issues.push({ field: 'published_year', code: 'YEAR_INFERRED_FROM_BODY', severity: 'warning' });
+  }
+  if (resolved === null) {
+    issues.push({ field: 'published_year', code: 'YEAR_MISSING', severity: 'error' });
+  }
+  if (resolved !== null && Number.isInteger(currentYear) && resolved > currentYear) {
+    issues.push({ field: 'published_year', code: 'YEAR_FUTURE', severity: 'warning' });
+  }
+  return { year: resolved, yearSource: source, issues };
+}
+
