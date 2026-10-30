@@ -22,3 +22,29 @@ export function resolveParserOptions(options = {}) {
  * Parse the legacy `<title>--<source>.md` filename contract.
  * Leading 19xx/20xx year prefixes are separated from the title.
  */
+export function parseLegacyFilename(filename) {
+  assertSafeBasename(filename);
+  const stem = filename.slice(0, -3);
+  const parts = stem.split('--');
+  if (parts.length !== 2 || parts[0].trim() === '' || parts[1].trim() === '') {
+    throw new PipelineError(
+      `Legacy filename must follow "<title>--<source>.md": ${filename}`,
+      'INVALID_FILENAME_FORMAT',
+    );
+  }
+  const [rawTitle, rawSource] = parts;
+  const yearMatch = rawTitle.match(/^((?:19|20)\d{2})(?:[\s：:｜|_·-]+)?/);
+  const year = yearMatch ? Number(yearMatch[1]) : null;
+  const title = (yearMatch ? rawTitle.slice(yearMatch[0].length) : rawTitle).trim();
+  const source = rawSource.trim();
+  if (title === '') {
+    throw new PipelineError(`Legacy filename has an empty title: ${filename}`, 'EMPTY_TITLE');
+  }
+  return {
+    legacyPath: filename,
+    legacyTitle: stem,
+    title,
+    source,
+    year,
+  };
+}
