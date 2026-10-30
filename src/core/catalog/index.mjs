@@ -101,3 +101,10 @@ export function buildCatalog(entries, { options = {}, generatedAt = null } = {})
   };
   return catalog;
 }
+
+export function serializeCatalog(catalog, options = {}) {
+  assertObject(catalog, 'Catalog', 'INVALID_CATALOG');
+  const opts = resolveCatalogOptions(options);
+  const body = JSON.stringify(catalog, null, opts.indent);
+  return opts.trailingNewline ? `${body}\n` : body;
+}
