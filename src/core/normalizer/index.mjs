@@ -1,0 +1,42 @@
+import { PipelineError, assertNonEmptyString, assertNonNegativeInteger, assertObject, assertStringArray, compareStrings } from '../types.mjs';
+
+export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const ID_PATTERN = /^C-[0-9]{4,}$/;
+export const VALID_STATUSES = ['draft', 'review', 'published', 'archived'];
+export const VALID_RISK_LEVELS = ['low', 'medium', 'high'];
+
+export const DEFAULT_NORMALIZER_OPTIONS = {
+  idPrefix: 'C-',
+  idWidth: 4,
+  slugMaxLength: 96,
+  slugTokenLimit: 3,
+  timezone: '+08:00',
+  status: 'review',
+  defaultRiskLevel: 'low',
+  highRiskSignals: [
+    '导师带赚', '包赚', '包赔', '稳赚', '必中', '上岸', '回本',
+    '存款', '返利', '赔率', '开户', '注册', '投注', '购彩', '下注', '倍投',
+  ],
+  mediumRiskSignals: ['快3', '彩票', '计划', '预测', '技巧', '平台', '官网', 'app', '软件'],
+};
+
+export function resolveNormalizerOptions(options = {}) {
+  assertObject(options, 'Normalizer options');
+  const merged = { ...DEFAULT_NORMALIZER_OPTIONS, ...options };
+  assertNonEmptyString(merged.idPrefix, 'idPrefix');
+  assertNonNegativeInteger(merged.idWidth, 'idWidth');
+  assertNonNegativeInteger(merged.slugMaxLength, 'slugMaxLength');
+  assertNonNegativeInteger(merged.slugTokenLimit, 'slugTokenLimit');
+  if (merged.idWidth < 4 || merged.slugMaxLength < 8 || merged.slugTokenLimit > 6) {
+    throw new PipelineError('Normalizer numeric bounds are invalid', 'INVALID_OPTIONS');
+  }
+  assertStringArray(merged.highRiskSignals, 'highRiskSignals');
+  assertStringArray(merged.mediumRiskSignals, 'mediumRiskSignals');
+  if (!VALID_STATUSES.includes(merged.status)) {
+    throw new PipelineError(`Invalid default status: ${merged.status}`, 'INVALID_STATUS');
+  }
+  if (!VALID_RISK_LEVELS.includes(merged.defaultRiskLevel)) {
+    throw new PipelineError(`Invalid default risk level: ${merged.defaultRiskLevel}`, 'INVALID_RISK_LEVEL');
+  }
+  return merged;
+}
