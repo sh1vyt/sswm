@@ -151,3 +151,26 @@ export function normalizeDocument(document, { sequence = 1, options = {}, conten
     issues,
   };
 }
+
+export function normalizeBatch(documents, { options = {}, currentYear = new Date().getFullYear(), contentByPath = new Map() } = {}) {
+  if (!Array.isArray(documents)) {
+    throw new PipelineError('normalizeBatch requires an array of documents', 'INVALID_INPUT');
+  }
+  const sorted = [...documents].sort((a, b) => compareStrings(a.legacyPath ?? a.filename ?? '', b.legacyPath ?? b.filename ?? ''));
+  const seenSlugs = new Set();
+  const entries = [];
+  sorted.forEach((document, index) => {
+    const entry = normalizeDocument(document, {
+      sequence: index + 1,
+      options,
+      content: contentByPath.get(document.relativePath ?? document.legacyPath) ?? '',
+      currentYear,
+    });
+    if (seenSlugs.has(entry.slug)) {
+      throw new PipelineError(`Duplicate slug generated: ${entry.slug}`, 'DUPLICATE_SLUG');
+    }
+    seenSlugs.add(entry.slug);
+    entries.push(entry);
+  });
+  return entries;
+}
