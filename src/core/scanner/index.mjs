@@ -51,3 +51,70 @@ export function isLegacyFilename(filename, { requireLegacySeparator = true, exte
   if (requireLegacySeparator && !filename.includes('--')) return false;
   return true;
 }
+
+/**
+ * Deterministically scan a directory for legacy Markdown source files.
+ * Returns absolute paths plus repository-root-relative POSIX paths.
+ */
+export function scanSources({
+  input = '.',
+  root = process.cwd(),
+  extensions = ['.md'],
+  ignore = DEFAULT_IGNORED_DIRS,
+  requireLegacySeparator = true,
+  recursive = false,
+} = {}) {
+  const rootPath = resolve(root);
+  const basePath = isAbsolute(input) ? resolve(input) : resolve(rootPath, input);
+  assertStringArray(extensions, 'extensions', 'INVALID_OPTIONS');
+  assertStringArray(ignore, 'ignore', 'INVALID_OPTIONS');
+  if (typeof requireLegacySeparator !== 'boolean') {
+    throw new PipelineError('requireLegacySeparator must be a boolean', 'INVALID_OPTIONS');
+  }
+
+  let stat;
+  try {
+    stat = statSync(basePath);
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      throw new PipelineError(`Input path does not exist: ${basePath}`, 'INPUT_NOT_FOUND');
+    }
+    throw new PipelineError(`Cannot stat input path ${basePath}: ${error.message}`, 'INPUT_READ_ERROR');
+  }
+  if (stat.isFile()) {
+    const filename = basePath.split(/[\\/]/).pop();
+    if (!isLegacyFilename(filename, { requireLegacySeparator, extensions })) return [];
+    return [makeSourceRecord(basePath, filename, rootPath)];
+  }
+  if (!stat.isDirectory()) {
+    throw new PipelineError(`Input path is neither a file nor a directory: ${basePath}`, 'INVALID_INPUT_PATH');
+  }
+
+  const ignored = new Set(ignore);
+  const found = [];
+  const stack = [{ dir: basePath, depth: 0 }];
+  while (stack.length > 0) {
+    const { dir, depth } = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      throw new PipelineError(`Cannot read directory ${dir}: ${error.message}`, 'INPUT_READ_ERROR');
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (ignored.has(entry.name)) continue;
+        if (!recursive && depth > 0) continue;
+        stack.push({ dir: fullPath, depth: depth + 1 });
+      } else if (entry.isFile()) {
+        if (!isLegacyFilename(entry.name, { requireLegacySeparator, extensions })) continue;
+        found.push(makeSourceRecord(fullPath, entry.name, rootPath));
+      }
+    }
+  }
+
+  found.sort((a, b) => compareStrings(a.relativePath, b.relativePath) || compareStrings(a.filename, b.filename));
+  return found;
+}
