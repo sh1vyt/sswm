@@ -74,3 +74,35 @@ export function extractUpdatedAt(content, options = {}) {
   return iso;
 }
 
+export function extractLinks(content, options = {}) {
+  if (typeof content !== 'string') {
+    throw new PipelineError('Markdown parsing requires string content', 'INVALID_INPUT');
+  }
+  const opts = resolveParserOptions(options);
+  const pattern = new RegExp(opts.linkPattern, 'i');
+  const matches = content.match(new RegExp(opts.linkPattern, 'gi')) ?? [];
+  return { hasExternalLink: pattern.test(content), linkCount: matches.length };
+}
+
+export function parseMarkdown({ filename, relativePath = filename, content, options = {} } = {}) {
+  assertSafeBasename(filename);
+  if (typeof content !== 'string') {
+    throw new PipelineError(`Missing string content for ${filename}`, 'INVALID_INPUT');
+  }
+  const opts = resolveParserOptions(options);
+  const name = parseLegacyFilename(filename);
+  const buffer = Buffer.from(content, 'utf8');
+  const heading = extractHeading(content, opts);
+  const updatedAt = extractUpdatedAt(content, opts);
+  const links = extractLinks(content, opts);
+  return {
+    ...name,
+    relativePath,
+    heading,
+    updatedAt,
+    hasExternalLink: links.hasExternalLink,
+    linkCount: links.linkCount,
+    bytes: buffer.length,
+    sha256: createHash('sha256').update(buffer).digest('hex'),
+  };
+}
