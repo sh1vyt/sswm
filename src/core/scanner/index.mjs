@@ -118,3 +118,17 @@ export function scanSources({
   found.sort((a, b) => compareStrings(a.relativePath, b.relativePath) || compareStrings(a.filename, b.filename));
   return found;
 }
+
+function makeSourceRecord(absolutePath, filename, rootPath) {
+  assertSafeBasename(filename);
+  const rel = relative(rootPath, absolutePath);
+  if (rel.startsWith('..') || isAbsolute(rel)) {
+    throw new PipelineError(`Input file is outside root: ${absolutePath}`, 'UNSAFE_INPUT_PATH');
+  }
+  return {
+    filename,
+    basename: filename.slice(0, -3),
+    relativePath: rel.split(sep).join(posix.sep),
+    absolutePath,
+  };
+}
