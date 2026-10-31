@@ -25,3 +25,29 @@ export function loadPipelineConfig(configPath) {
   return validatePipelineConfig(raw);
 }
 
+export function validatePipelineConfig(config) {
+  assertObject(config, 'Pipeline config', 'INVALID_CONFIG');
+  if (config.version !== 1) {
+    throw new PipelineError(`Unsupported pipeline config version: ${config.version}`, 'UNSUPPORTED_CONFIG_VERSION');
+  }
+  assertObject(config.scanner, 'scanner config', 'INVALID_CONFIG');
+  assertObject(config.parser, 'parser config', 'INVALID_CONFIG');
+  assertObject(config.normalizer, 'normalizer config', 'INVALID_CONFIG');
+  assertObject(config.catalog, 'catalog config', 'INVALID_CONFIG');
+  assertStringArray(config.scanner.extensions, 'scanner.extensions');
+  assertStringArray(config.scanner.ignore, 'scanner.ignore');
+  assertStringArray(config.normalizer.highRiskSignals, 'normalizer.highRiskSignals');
+  assertStringArray(config.normalizer.mediumRiskSignals, 'normalizer.mediumRiskSignals');
+  if (typeof config.catalog.schemaVersion !== 'number' || !Number.isInteger(config.catalog.schemaVersion)) {
+    throw new PipelineError('catalog.schemaVersion must be an integer', 'INVALID_CONFIG');
+  }
+  return config;
+}
+
+export function isLegacyFilename(filename, { requireLegacySeparator = true, extensions = ['.md'] } = {}) {
+  assertSafeBasename(filename);
+  const lower = filename.toLowerCase();
+  if (!extensions.some((ext) => lower.endsWith(ext.toLowerCase()))) return false;
+  if (requireLegacySeparator && !filename.includes('--')) return false;
+  return true;
+}
