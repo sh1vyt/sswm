@@ -48,3 +48,29 @@ export function parseLegacyFilename(filename) {
     year,
   };
 }
+
+export function extractHeading(content, options = {}) {
+  if (typeof content !== 'string') {
+    throw new PipelineError('Markdown parsing requires string content', 'INVALID_INPUT');
+  }
+  const opts = resolveParserOptions(options);
+  const htmlMatch = content.match(new RegExp(opts.headingPattern, 'i'));
+  if (htmlMatch) return htmlMatch[1].trim() || null;
+  const mdMatch = content.match(new RegExp(opts.fallbackHeadingPattern, 'm'));
+  return mdMatch ? mdMatch[1].trim() || null : null;
+}
+
+export function extractUpdatedAt(content, options = {}) {
+  if (typeof content !== 'string') {
+    throw new PipelineError('Markdown parsing requires string content', 'INVALID_INPUT');
+  }
+  const opts = resolveParserOptions(options);
+  const match = content.match(new RegExp(opts.timestampPattern));
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match;
+  const iso = `${year}-${month}-${day}T${hour}:${minute}:${second}`;
+  const parsed = new Date(`${iso}+08:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return iso;
+}
+
