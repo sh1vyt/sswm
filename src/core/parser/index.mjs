@@ -106,3 +106,21 @@ export function parseMarkdown({ filename, relativePath = filename, content, opti
     sha256: createHash('sha256').update(buffer).digest('hex'),
   };
 }
+
+export function parseSourceBatch(records, { options = {}, strict = false } = {}) {
+  if (!Array.isArray(records)) {
+    throw new PipelineError('parseSourceBatch requires an array of records', 'INVALID_INPUT');
+  }
+  const parsed = [];
+  const errors = [];
+  const sorted = [...records].sort((a, b) => compareStrings(a.filename, b.filename));
+  for (const record of sorted) {
+    try {
+      parsed.push(parseMarkdown(record));
+    } catch (error) {
+      if (strict) throw error;
+      errors.push({ filename: record?.filename ?? '<unknown>', code: error.code ?? 'PARSE_ERROR', message: error.message });
+    }
+  }
+  return { documents: parsed, errors };
+}
