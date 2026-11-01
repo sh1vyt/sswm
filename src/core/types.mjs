@@ -22,6 +22,8 @@ export class PipelineError extends StructuredError {
   }
 }
 
+export { ValidationIssue, ValidationError, StructuredError } from './errors/index.mjs';
+
 export function assertObject(value, name, code = 'INVALID_OPTIONS') {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new PipelineError(`${name} must be an object`, code);
