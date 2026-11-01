@@ -7,12 +7,18 @@
  */
 import { StructuredError } from './errors/index.mjs';
 
-export class PipelineError extends Error {
-  constructor(message, code = 'PIPELINE_ERROR', details = undefined) {
-    super(message);
-    this.name = 'PipelineError';
-    this.code = code;
-    if (details !== undefined) this.details = details;
+export class PipelineError extends StructuredError {
+  constructor(message, code = 'PIPELINE_ERROR', details = undefined, options = {}) {
+    const normalized = typeof code === 'object' && code !== null
+      ? { code: code.code ?? 'PIPELINE_ERROR', ...code }
+      : { code, details };
+    super(message, {
+      ...normalized,
+      ...options,
+      code: normalized.code,
+      severity: options.severity ?? normalized.severity ?? 'error',
+      details: options.details ?? normalized.details,
+    });
   }
 }
 
