@@ -5,6 +5,7 @@
  * `(message, code, details)` signature while providing structured location
  * metadata via `StructuredError`.
  */
+import { StructuredError } from './errors/index.mjs';
 
 export class PipelineError extends Error {
   constructor(message, code = 'PIPELINE_ERROR', details = undefined) {
