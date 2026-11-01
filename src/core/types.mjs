@@ -1,5 +1,9 @@
 /**
  * Shared error type and option validation helpers for the content pipeline.
+ *
+ * `PipelineError` remains backwards compatible with the positional
+ * `(message, code, details)` signature while providing structured location
+ * metadata via `StructuredError`.
  */
 
 export class PipelineError extends Error {
