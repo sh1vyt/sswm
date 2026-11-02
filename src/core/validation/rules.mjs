@@ -105,3 +105,18 @@ export function resolveValidationRules(config = {}) {
     strict,
   };
 }
+
+export function loadValidationRules(configPath = DEFAULT_VALIDATION_RULES_PATH, { root = process.cwd(), readFile = readFileSync } = {}) {
+  const target = isAbsolute(configPath) ? configPath : resolve(root, configPath);
+  let raw;
+  try {
+    raw = JSON.parse(readFile(target, 'utf8'));
+  } catch (error) {
+    throw new PipelineError(
+      `Cannot read validation rules at ${target}: ${error.message}`,
+      'VALIDATION_RULES_READ_ERROR',
+      { filePath: target },
+    );
+  }
+  return resolveValidationRules(raw);
+}
