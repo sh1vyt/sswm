@@ -120,3 +120,8 @@ export function loadValidationRules(configPath = DEFAULT_VALIDATION_RULES_PATH, 
   }
   return resolveValidationRules(raw);
 }
+
+/** Resolve the effective severity for a diagnostic code, defaulting to 'error'. */
+export function severityFor(rules, code) {
+  return rules?.rules?.[code] ?? 'error';
+}
