@@ -69,3 +69,39 @@ export const DEFAULT_VALIDATION_RULES = Object.freeze({
     reportWarnings: true,
   },
 });
+
+export function resolveValidationRules(config = {}) {
+  assertObject(config, 'Validation rules', 'INVALID_VALIDATION_RULES');
+  if (config.version !== undefined && config.version !== 1) {
+    throw new PipelineError(`Unsupported validation rules version: ${config.version}`, 'UNSUPPORTED_CONFIG_VERSION');
+  }
+  const limits = { ...DEFAULT_VALIDATION_RULES.limits, ...(config.limits ?? {}) };
+  for (const key of ['maxFileBytes', 'minContentChars', 'maxLineLength', 'minYear', 'maxYear', 'maxTitleLength', 'maxSourceLength', 'maxSlugLength', 'maxIdLength', 'maxRelativeLinkDepth']) {
+    if (!Number.isInteger(limits[key]) || limits[key] < 0) {
+      throw new PipelineError(`validation.limits.${key} must be a non-negative integer`, 'INVALID_VALIDATION_RULES');
+    }
+  }
+  if (limits.minYear > limits.maxYear) {
+    throw new PipelineError('validation.limits.minYear must not exceed maxYear', 'INVALID_VALIDATION_RULES');
+  }
+  const frontmatter = { ...DEFAULT_VALIDATION_RULES.frontmatter, ...(config.frontmatter ?? {}) };
+  assertStringArray(frontmatter.requiredFields, 'frontmatter.requiredFields', 'INVALID_VALIDATION_RULES');
+  assertStringArray(frontmatter.statusEnum, 'frontmatter.statusEnum', 'INVALID_VALIDATION_RULES');
+  assertStringArray(frontmatter.riskLevelEnum, 'frontmatter.riskLevelEnum', 'INVALID_VALIDATION_RULES');
+  const links = { ...DEFAULT_VALIDATION_RULES.links, ...(config.links ?? {}) };
+  assertStringArray(links.allowedSchemes, 'links.allowedSchemes', 'INVALID_VALIDATION_RULES');
+  const rules = { ...DEFAULT_VALIDATION_RULES.rules, ...(config.rules ?? {}) };
+  for (const [code, severity] of Object.entries(rules)) {
+    assertSeverity(severity);
+  }
+  const strict = { ...DEFAULT_VALIDATION_RULES.strict, ...(config.strict ?? {}) };
+  return {
+    version: 1,
+    limits,
+    encoding: { ...DEFAULT_VALIDATION_RULES.encoding, ...(config.encoding ?? {}) },
+    frontmatter,
+    links,
+    rules,
+    strict,
+  };
+}
