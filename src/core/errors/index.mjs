@@ -26,3 +26,56 @@ export function compareIssues(a, b) {
 }
 
 /** A single location-aware diagnostic record. */
+export class ValidationIssue {
+  constructor({
+    code,
+    severity = 'error',
+    message,
+    filePath = null,
+    line = null,
+    column = null,
+    field = null,
+    value = null,
+  } = {}) {
+    if (typeof code !== 'string' || code.trim() === '') {
+      throw new TypeError('ValidationIssue requires a non-empty code');
+    }
+    if (typeof message !== 'string' || message.trim() === '') {
+      throw new TypeError('ValidationIssue requires a non-empty message');
+    }
+    this.code = code;
+    this.severity = assertSeverity(severity);
+    this.message = message;
+    this.filePath = filePath;
+    this.line = line;
+    this.column = column;
+    this.field = field;
+    this.value = value;
+  }
+
+  get isFatal() {
+    return this.severity === 'error';
+  }
+
+  toJSON() {
+    return {
+      severity: this.severity,
+      code: this.code,
+      message: this.message,
+      ...(this.filePath === null ? {} : { filePath: this.filePath }),
+      ...(this.line === null ? {} : { line: this.line }),
+      ...(this.column === null ? {} : { column: this.column }),
+      ...(this.field === null ? {} : { field: this.field }),
+      ...(this.value === null ? {} : { value: this.value }),
+    };
+  }
+
+  format() {
+    const location = this.filePath ?? '<unknown>';
+    const position = this.line === null
+      ? (this.column === null ? '' : `:0:${this.column}`)
+      : `:${this.line}${this.column === null ? '' : `:${this.column}`}`;
+    const scope = this.field === null ? '' : ` [${this.field}]`;
+    return `[${this.severity}] ${this.code} ${location}${position}${scope}: ${this.message}`;
+  }
+}
