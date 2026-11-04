@@ -339,3 +339,140 @@ export function validateRelativeLinks(body, { filePath, baseDir, root = process.
   }
   return issues;
 }
+
+/**
+ * Validate raw file bytes and content boundaries for a single source document.
+ * Never throws for content violations; returns a list of located issues.
+ */
+export function validateContent({
+  buffer,
+  content = null,
+  filePath = '<unknown>',
+  baseDir = null,
+  root = process.cwd(),
+  rules = resolveValidationRules(),
+  currentYear = new Date().getFullYear(),
+  checkFrontmatter = null,
+  checkLinks = true,
+} = {}) {
+  if (typeof filePath !== 'string' || filePath.trim() === '') {
+    throw new PipelineError('validateContent requires a filePath', 'INVALID_INPUT');
+  }
+  const normalizedRules = rules?.rules ? rules : resolveValidationRules(rules);
+  const issues = [];
+  const data = Buffer.isBuffer(buffer) ? buffer : Buffer.isBuffer(content) ? content : Buffer.from(content ?? '', 'utf8');
+  const limits = normalizedRules.limits;
+
+  if (data.length > limits.maxFileBytes) {
+    issues.push(new ValidationIssue({
+      code: 'FILE_TOO_LARGE',
+      severity: severityFor(normalizedRules, 'FILE_TOO_LARGE'),
+      message: `File size ${data.length} bytes exceeds limit ${limits.maxFileBytes} bytes`,
+      filePath,
+      line: 1,
+      column: 1,
+      field: 'size',
+      value: data.length,
+    }));
+    return issues;
+  }
+
+  let text = content;
+  if (text === null) {
+    try {
+      text = decodeUtf8(data, { filePath, code: 'INVALID_UTF8' });
+    } catch (error) {
+      if (error instanceof ValidationError) return [...error.issues];
+      throw error;
+    }
+  } else if (normalizedRules.encoding.requireUtf8) {
+    const reencoded = Buffer.from(text, 'utf8');
+    if (!reencoded.equals(data)) {
+      issues.push(new ValidationIssue({
+        code: 'INVALID_UTF8',
+        severity: severityFor(normalizedRules, 'INVALID_UTF8'),
+        message: 'Provided content does not match raw UTF-8 bytes',
+        filePath,
+        line: 1,
+        column: 1,
+      }));
+    }
+  }
+
+  if (text.trim().length < limits.minContentChars) {
+    issues.push(new ValidationIssue({
+      code: 'EMPTY_FILE',
+      severity: severityFor(normalizedRules, 'EMPTY_FILE'),
+      message: 'File is empty or contains only whitespace',
+      filePath,
+      line: 1,
+      column: 1,
+      field: 'content',
+    }));
+    return issues;
+  }
+
+  const controlMatch = CONTROL_CHAR.exec(text);
+  if (controlMatch && normalizedRules.encoding.forbidControlChars.includes(controlMatch[0])) {
+    const position = positionAt(text, controlMatch.index);
+    issues.push(new ValidationIssue({
+      code: 'INVALID_CONTROL_CHAR',
+      severity: 'error',
+      message: `Forbidden control character 0x${controlMatch[0].charCodeAt(0).toString(16).padStart(2, '0')}`,
+      filePath,
+      line: position.line,
+      column: position.column,
+    }));
+  }
+
+  text.split('\n').forEach((lineText, index) => {
+    if (lineText.length > limits.maxLineLength) {
+      issues.push(new ValidationIssue({
+        code: 'LINE_TOO_LONG',
+        severity: 'warning',
+        message: `Line ${index + 1} length ${lineText.length} exceeds ${limits.maxLineLength}`,
+        filePath,
+        line: index + 1,
+        column: limits.maxLineLength + 1,
+      }));
+    }
+  });
+
+  const shouldCheckFrontmatter = checkFrontmatter ?? Boolean(text.startsWith(`${normalizedRules.frontmatter.delimiter}\n`) || text.startsWith(`${normalizedRules.frontmatter.delimiter}\r\n`));
+  if (shouldCheckFrontmatter && normalizedRules.frontmatter.enabled) {
+    const parsed = parseFrontmatter(text, { filePath, rules: normalizedRules });
+    issues.push(...parsed.issues);
+    validateFrontmatterValues(parsed.frontmatter, { filePath, rules: normalizedRules, issues });
+    if (parsed.frontmatter && parsed.frontmatter.published_year !== null
+      && Number.isInteger(parsed.frontmatter.published_year)
+      && parsed.frontmatter.published_year > currentYear) {
+      issues.push(new ValidationIssue({
+        code: 'YEAR_FUTURE',
+        severity: severityFor(normalizedRules, 'YEAR_FUTURE'),
+        message: `published_year ${parsed.frontmatter.published_year} is later than current year ${currentYear}`,
+        filePath,
+        line: 2,
+        field: 'published_year',
+        value: parsed.frontmatter.published_year,
+      }));
+    }
+    if (checkLinks) {
+      issues.push(...validateRelativeLinks(parsed.body, {
+        filePath,
+        baseDir,
+        root,
+        rules: normalizedRules,
+      }));
+    }
+  } else if (checkLinks) {
+    issues.push(...validateRelativeLinks(text, {
+      filePath,
+      baseDir,
+      root,
+      rules: normalizedRules,
+    }));
+  }
+
+  issues.sort(compareIssues);
+  return issues;
+}
