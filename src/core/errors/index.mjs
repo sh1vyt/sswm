@@ -128,3 +128,41 @@ export class StructuredError extends Error {
     return this.toIssue().format();
   }
 }
+
+/** Aggregate error holding one or more located diagnostics. */
+export class ValidationError extends StructuredError {
+  constructor(issues, { message = null, code = 'VALIDATION_FAILED' } = {}) {
+    const list = Array.isArray(issues) ? issues.map((issue) => (
+      issue instanceof ValidationIssue ? issue : new ValidationIssue(issue)
+    )) : [new ValidationIssue(typeof issues === 'string' ? { code, message: issues } : issues)];
+    list.sort(compareIssues);
+    const headline = message ?? `${list.length} validation issue(s) found`;
+    super(headline, {
+      code,
+      severity: list.some((issue) => issue.isFatal) ? 'error' : (list[0]?.severity ?? 'error'),
+      filePath: list[0]?.filePath ?? null,
+      line: list[0]?.line ?? null,
+      column: list[0]?.column ?? null,
+      field: list[0]?.field ?? null,
+    });
+    this.name = 'ValidationError';
+    this.issues = list;
+  }
+
+  hasErrors() {
+    return this.issues.some((issue) => issue.isFatal);
+  }
+
+  toJSON() {
+    return {
+      severity: this.severity,
+      code: this.code,
+      message: this.message,
+      issues: this.issues.map((issue) => issue.toJSON()),
+    };
+  }
+
+  format() {
+    return this.issues.map((issue) => issue.format()).join('\n');
+  }
+}
