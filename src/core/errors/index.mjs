@@ -79,3 +79,52 @@ export class ValidationIssue {
     return `[${this.severity}] ${this.code} ${location}${position}${scope}: ${this.message}`;
   }
 }
+
+/** Base Error subclass that knows how to render a single located diagnostic. */
+export class StructuredError extends Error {
+  constructor(message, {
+    code = 'PIPELINE_ERROR',
+    severity = 'error',
+    filePath = null,
+    line = null,
+    column = null,
+    field = null,
+    details = undefined,
+  } = {}) {
+    super(message);
+    this.name = new.target.name;
+    this.code = code;
+    this.severity = assertSeverity(severity);
+    this.filePath = filePath;
+    this.line = line;
+    this.column = column;
+    this.field = field;
+    if (details !== undefined) this.details = details;
+  }
+
+  get location() {
+    return {
+      ...(this.filePath === null ? {} : { filePath: this.filePath }),
+      ...(this.line === null ? {} : { line: this.line }),
+      ...(this.column === null ? {} : { column: this.column }),
+      ...(this.field === null ? {} : { field: this.field }),
+    };
+  }
+
+  toIssue() {
+    return new ValidationIssue({
+      code: this.code,
+      severity: this.severity,
+      message: this.message,
+      ...this.location,
+    });
+  }
+
+  toJSON() {
+    return this.toIssue().toJSON();
+  }
+
+  format() {
+    return this.toIssue().format();
+  }
+}
