@@ -476,3 +476,52 @@ export function validateContent({
   issues.sort(compareIssues);
   return issues;
 }
+
+/** Validate cross-document uniqueness of ids, slugs and legacy paths. */
+export function validateUniqueness(entries, { rules = resolveValidationRules() } = {}) {
+  if (!Array.isArray(entries)) {
+    throw new PipelineError('validateUniqueness requires an array', 'INVALID_INPUT');
+  }
+  const normalizedRules = rules?.rules ? rules : resolveValidationRules(rules);
+  const seen = { id: new Map(), slug: new Map(), legacyPath: new Map() };
+  const issues = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const filePath = entry.filePath ?? entry.relativePath ?? entry.legacyPath ?? '<unknown>';
+    const line = entry.line ?? 1;
+    for (const [field, code, label] of [
+      ['id', 'DUPLICATE_ID', 'ID'],
+      ['slug', 'DUPLICATE_SLUG', 'slug'],
+      ['legacyPath', 'DUPLICATE_LEGACY_PATH', 'legacy path'],
+    ]) {
+      const value = entry[field];
+      if (value === null || value === undefined || value === '') continue;
+      if (seen[field].has(value)) {
+        issues.push(new ValidationIssue({
+          code,
+          severity: severityFor(normalizedRules, code),
+          message: `Duplicate ${label} "${value}" (first seen in ${seen[field].get(value)})`,
+          filePath,
+          line,
+          field,
+          value,
+        }));
+      } else {
+        seen[field].set(value, filePath);
+      }
+    }
+  }
+  return issues.sort(compareIssues);
+}
+
+/**
+ * Validate content buffers strictly, throwing a ValidationError with all located issues.
+ * In non-strict mode use `validateContent` and inspect the returned issues instead.
+ */
+export function assertValidContent(input) {
+  const issues = validateContent(input);
+  if (issues.length > 0) {
+    throw new ValidationError(issues, { code: 'CONTENT_VALIDATION_FAILED' });
+  }
+  return true;
+}
