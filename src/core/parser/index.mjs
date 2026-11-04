@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PipelineError, assertObject, assertSafeBasename, compareStrings } from '../types.mjs';
+import { ValidationError, ValidationIssue } from '../errors/index.mjs';
+import { decodeUtf8, positionAt, resolveValidationRules, severityFor } from '../validation/index.mjs';
 
 export const DEFAULT_PARSER_OPTIONS = {
   headingPattern: '<h1[^>]*>([^<]+)<\\/h1>',
