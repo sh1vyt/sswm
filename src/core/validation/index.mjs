@@ -77,3 +77,98 @@ export function positionAt(text, offset) {
  * Parse the YAML-subset frontmatter block described in docs/content-schema.md.
  * Returns { frontmatter, body, bodyStartLine, issues }.
  */
+export function parseFrontmatter(content, { filePath = '<unknown>', rules = resolveValidationRules() } = {}) {
+  const lines = content.split(/\r\n|\n|\r/);
+  const delimiter = rules.frontmatter.delimiter;
+  const issues = [];
+  if (lines[0] !== delimiter) {
+    issues.push(new ValidationIssue({
+      code: 'MALFORMED_FRONTMATTER',
+      severity: severityFor(rules, 'MALFORMED_FRONTMATTER'),
+      message: `Frontmatter must start with "${delimiter}" on line 1`,
+      filePath,
+      line: 1,
+      column: 1,
+      field: 'frontmatter',
+    }));
+    return { frontmatter: null, body: content, bodyStartLine: 1, issues };
+  }
+  const endIndex = lines.findIndex((line, index) => index > 0 && line === delimiter);
+  if (endIndex === -1) {
+    issues.push(new ValidationIssue({
+      code: 'MALFORMED_FRONTMATTER',
+      severity: severityFor(rules, 'MALFORMED_FRONTMATTER'),
+      message: `Unterminated frontmatter: missing closing "${delimiter}"`,
+      filePath,
+      line: lines.length,
+      column: 1,
+      field: 'frontmatter',
+    }));
+    return { frontmatter: null, body: content, bodyStartLine: lines.length, issues };
+  }
+  const frontmatter = {};
+  const allowed = new Set(rules.frontmatter.requiredFields);
+  for (let index = 1; index < endIndex; index += 1) {
+    const raw = lines[index];
+    const line = index + 1;
+    if (raw.trim() === '') continue;
+    const match = raw.match(/^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/);
+    if (!match) {
+      issues.push(new ValidationIssue({
+        code: 'MALFORMED_FRONTMATTER',
+        severity: severityFor(rules, 'MALFORMED_FRONTMATTER'),
+        message: `Malformed frontmatter line: ${raw.slice(0, 80)}`,
+        filePath,
+        line,
+        column: 1,
+        field: 'frontmatter',
+      }));
+      continue;
+    }
+    const [, key, rawValue] = match;
+    if (!allowed.has(key)) {
+      issues.push(new ValidationIssue({
+        code: 'UNKNOWN_FRONTMATTER_FIELD',
+        severity: severityFor(rules, 'UNKNOWN_FRONTMATTER_FIELD'),
+        message: `Unknown frontmatter field: ${key}`,
+        filePath,
+        line,
+        column: 1,
+        field: key,
+      }));
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(frontmatter, key)) {
+      issues.push(new ValidationIssue({
+        code: 'DUPLICATE_FRONTMATTER_FIELD',
+        severity: 'error',
+        message: `Duplicate frontmatter field: ${key}`,
+        filePath,
+        line,
+        column: 1,
+        field: key,
+      }));
+      continue;
+    }
+    const value = rawValue.trim();
+    if (value === 'null') frontmatter[key] = null;
+    else if (/^-?\d+$/.test(value)) frontmatter[key] = Number(value);
+    else frontmatter[key] = value.replace(/^["']|["']$/g, '');
+  }
+  for (const key of rules.frontmatter.requiredFields) {
+    if (!Object.prototype.hasOwnProperty.call(frontmatter, key)) {
+      issues.push(new ValidationIssue({
+        code: 'MISSING_FRONTMATTER_FIELD',
+        severity: 'error',
+        message: `Missing required frontmatter field: ${key}`,
+        filePath,
+        line: endIndex + 1,
+        column: 1,
+        field: key,
+      }));
+    }
+  }
+  const body = lines.slice(endIndex + 1).join('\n');
+  return { frontmatter, body, bodyStartLine: endIndex + 2, issues };
+}
+
