@@ -166,3 +166,19 @@ export class ValidationError extends StructuredError {
     return this.issues.map((issue) => issue.format()).join('\n');
   }
 }
+
+export function formatIssue(issue) {
+  return issue instanceof ValidationIssue || issue instanceof StructuredError
+    ? issue.format()
+    : new ValidationIssue(issue).format();
+}
+
+export function formatIssues(issues) {
+  return issues.map(formatIssue).join('\n');
+}
+
+export function toIssueJSON(issue) {
+  if (issue instanceof ValidationError) return issue.toJSON();
+  if (issue instanceof ValidationIssue || issue instanceof StructuredError) return issue.toJSON();
+  return new ValidationIssue(issue).toJSON();
+}
