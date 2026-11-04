@@ -172,3 +172,170 @@ export function parseFrontmatter(content, { filePath = '<unknown>', rules = reso
   return { frontmatter, body, bodyStartLine: endIndex + 2, issues };
 }
 
+function validateFrontmatterValues(frontmatter, { filePath, rules, issues }) {
+  const fm = rules.frontmatter;
+  if (!frontmatter) return;
+  const id = frontmatter.id;
+  if (typeof id !== 'string' || !VALID_ID.test(id) || id.length > rules.limits.maxIdLength) {
+    issues.push(new ValidationIssue({
+      code: 'INVALID_ID',
+      severity: 'error',
+      message: `Invalid frontmatter id: ${String(id)}`,
+      filePath,
+      line: 2,
+      field: 'id',
+      value: id,
+    }));
+  }
+  const slug = frontmatter.slug;
+  if (typeof slug !== 'string' || !new RegExp(fm.slugPattern).test(slug) || slug.length > rules.limits.maxSlugLength) {
+    issues.push(new ValidationIssue({
+      code: 'INVALID_SLUG',
+      severity: 'error',
+      message: `Invalid frontmatter slug: ${String(slug)}`,
+      filePath,
+      line: 2,
+      field: 'slug',
+      value: slug,
+    }));
+  }
+  const year = frontmatter.published_year;
+  if (year !== null && (!Number.isInteger(year) || year < rules.limits.minYear || year > rules.limits.maxYear)) {
+    issues.push(new ValidationIssue({
+      code: 'INVALID_YEAR',
+      severity: severityFor(rules, 'INVALID_YEAR'),
+      message: `Invalid published_year: ${String(year)} (expected ${rules.limits.minYear}..${rules.limits.maxYear} or null)`,
+      filePath,
+      line: 2,
+      field: 'published_year',
+      value: year,
+    }));
+  }
+  if (!fm.statusEnum.includes(frontmatter.status)) {
+    issues.push(new ValidationIssue({
+      code: 'INVALID_STATUS',
+      severity: 'error',
+      message: `Invalid status: ${String(frontmatter.status)}`,
+      filePath,
+      line: 2,
+      field: 'status',
+      value: frontmatter.status,
+    }));
+  }
+  if (!fm.riskLevelEnum.includes(frontmatter.risk_level)) {
+    issues.push(new ValidationIssue({
+      code: 'INVALID_RISK_LEVEL',
+      severity: 'error',
+      message: `Invalid risk_level: ${String(frontmatter.risk_level)}`,
+      filePath,
+      line: 2,
+      field: 'risk_level',
+      value: frontmatter.risk_level,
+    }));
+  }
+  for (const [field, max] of [['title', rules.limits.maxTitleLength], ['source', rules.limits.maxSourceLength], ['legacy_title', rules.limits.maxTitleLength + 100]]) {
+    const value = frontmatter[field];
+    if (typeof value !== 'string' || value.trim() === '' || value.length > max) {
+      issues.push(new ValidationIssue({
+        code: 'INVALID_FRONTMATTER_VALUE',
+        severity: 'error',
+        message: `Field ${field} must be a non-empty string of at most ${max} characters`,
+        filePath,
+        line: 2,
+        field,
+        value,
+      }));
+    }
+  }
+  if (typeof frontmatter.legacy_path === 'string') {
+    try {
+      assertSafeBasename(frontmatter.legacy_path);
+    } catch (error) {
+      issues.push(new ValidationIssue({
+        code: 'UNSAFE_FILENAME',
+        severity: 'error',
+        message: error.message,
+        filePath,
+        line: 2,
+        field: 'legacy_path',
+        value: frontmatter.legacy_path,
+      }));
+    }
+  }
+}
+
+function extractRelativeLinks(body, rules) {
+  const pattern = new RegExp(rules.links.relativeLinkPattern, 'g');
+  const links = [];
+  let match;
+  while ((match = pattern.exec(body)) !== null) {
+    const target = match[1].trim();
+    if (target === '') continue;
+    if (/^(?:[A-Za-z][A-Za-z0-9+.-]*:|\/\/|#)/.test(target)) continue;
+    const cleaned = target.split(/[\s"']/)[0];
+    const line = body.slice(0, match.index).split('\n').length;
+    links.push({ target: cleaned, line, column: match.index - body.lastIndexOf('\n', match.index - 1) });
+  }
+  return links;
+}
+
+export function validateRelativeLinks(body, { filePath, baseDir, root = process.cwd(), rules = resolveValidationRules() } = {}) {
+  const issues = [];
+  if (!rules.links.enabled || !filePath || !rules.links.resolvedPathMustExist) return issues;
+  const base = baseDir ?? (isAbsolute(filePath) ? dirname(filePath) : dirname(resolve(root, filePath)));
+  for (const link of extractRelativeLinks(body, rules)) {
+    const decoded = decodeURIComponent(link.target).replace(/#.*$/, '');
+    if (decoded === '') continue;
+    if (isAbsolute(decoded) || decoded.includes('..') || decoded.split('/').length > rules.limits.maxRelativeLinkDepth) {
+      issues.push(new ValidationIssue({
+        code: 'BROKEN_RELATIVE_LINK',
+        severity: severityFor(rules, 'BROKEN_RELATIVE_LINK'),
+        message: `Unsafe or overly deep relative link: ${link.target}`,
+        filePath,
+        line: link.line,
+        column: link.column,
+        field: 'body',
+        value: link.target,
+      }));
+      continue;
+    }
+    const candidate = resolve(base, decoded);
+    const rootPath = resolve(root);
+    const rel = relative(rootPath, candidate);
+    if (rel.startsWith('..') || isAbsolute(rel)) {
+      issues.push(new ValidationIssue({
+        code: 'BROKEN_RELATIVE_LINK',
+        severity: severityFor(rules, 'BROKEN_RELATIVE_LINK'),
+        message: `Relative link escapes root: ${link.target}`,
+        filePath,
+        line: link.line,
+        column: link.column,
+        field: 'body',
+        value: link.target,
+      }));
+      continue;
+    }
+    let exists = false;
+    try {
+      exists = existsSync(candidate);
+      if (exists && !rules.links.followSymlinks) {
+        exists = !lstatSync(candidate).isSymbolicLink();
+      }
+    } catch {
+      exists = false;
+    }
+    if (!exists) {
+      issues.push(new ValidationIssue({
+        code: 'BROKEN_RELATIVE_LINK',
+        severity: severityFor(rules, 'BROKEN_RELATIVE_LINK'),
+        message: `Broken relative link: ${link.target}`,
+        filePath,
+        line: link.line,
+        column: link.column,
+        field: 'body',
+        value: link.target,
+      }));
+    }
+  }
+  return issues;
+}
