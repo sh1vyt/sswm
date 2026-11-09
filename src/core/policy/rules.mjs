@@ -41,3 +41,38 @@ export const DEFAULT_POLICY_CONFIG = Object.freeze({
   categories: {},
   rules: [],
 });
+
+function assertPositiveInteger(value, name) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new PipelineError(`${name} must be a positive integer`, 'INVALID_POLICY_CONFIG');
+  }
+  return value;
+}
+
+function assertNonNegativeInteger(value, name) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new PipelineError(`${name} must be a non-negative integer`, 'INVALID_POLICY_CONFIG');
+  }
+  return value;
+}
+
+function compileRegex(rule, maxKeywordLength) {
+  const flags = rule.flags ?? 'i';
+  if (typeof flags !== 'string' || flags.length > ALLOWED_REGEX_FLAGS.size
+    || new Set(flags).size !== flags.length
+    || [...flags].some((flag) => !ALLOWED_REGEX_FLAGS.has(flag))) {
+    throw new PipelineError(`Invalid regex flags for rule ${rule.id}: ${flags}`, 'INVALID_POLICY_CONFIG');
+  }
+  if (typeof rule.pattern !== 'string' || rule.pattern.trim() === '' || rule.pattern.length > maxKeywordLength) {
+    throw new PipelineError(`Invalid regex pattern for rule ${rule.id}`, 'INVALID_POLICY_CONFIG');
+  }
+  if (flags.includes('g')) {
+    throw new PipelineError(`Regex flags must not include 'g' for rule ${rule.id}`, 'INVALID_POLICY_CONFIG');
+  }
+  try {
+    // `g` is appended internally to collect all distinct matches within a document.
+    return new RegExp(rule.pattern, `${flags}g`);
+  } catch (error) {
+    throw new PipelineError(`Cannot compile regex for rule ${rule.id}: ${error.message}`, 'INVALID_POLICY_CONFIG');
+  }
+}
