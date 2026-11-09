@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "description": "High-risk content governance rules for legacy Markdown documents. Hits enqueue documents for manual review and quarantine; article claims are never rewritten automatically.",
+  "enforcement": {
+    "rewriteContent": false,
+    "autoPublish": false,
+    "reviewAction": "manual_review",
+    "quarantineAction": "quarantine"
+  },
+  "limits": {
+    "maxMatchesPerRule": 5,
+    "maxFindingsPerDocument": 60,
+    "maxKeywordLength": 120
+  },
+  "thresholds": {
+    "coreCategories": [
+      "gambling_promotion",
+      "guaranteed_return",
+      "contact_diversion",
+      "app_download"
+    ],
+    "quarantineMinCategories": 2,
+    "quarantineRuleIds": ["OBFUSCATED_DOMAIN", "MATH_DOMAIN"]
+  },
+  "categories": {
+    "gambling_promotion": {
+      "label": "博彩推广措辞",
+      "severity": "high",
+      "keywords": [
+        "导师带赚", "带赚", "单带", "包赚", "包赔", "稳赚", "稳赢", "上岸",
+        "回本", "信誉平台", "全网最有实力平台", "首存即送", "存款3送", "存款",
+        "返利", "代理返佣", "赔率", "开户", "注册", "投注", "购彩", "下注",
+        "倍投", "快3", "彩票", "玩彩", "翻盘", "回血"
+      ]
+    },
+    "guaranteed_return": {
+      "label": "保证收益宣称",
+      "severity": "high",
+      "keywords": [
+        "必中", "两期必中", "2期必中", "三期必中", "3期必中", "稳赚不赔",
+        "包赚包赔", "胜率98%", "100%", "98%", "精准计划", "轻松上岸",
+        "稳赢", "包赢", "稳赚", "包赚", "最聪明打法", "最安全", "全天规律", "包赢不赔"
+      ]
+    },
+    "contact_diversion": {
+      "label": "联系方式引流",
+      "severity": "high",
+      "keywords": [
+        "微聊好友", "一对一", "老师会一对一", "欢迎沟通交流", "联系老师",
+        "加群", "QQ群", "qq群", "微信", "微信号", "客服", "私聊", "玩家群",
+        "老师qq", "导师QQ", "群号", "联系方式", "点击注册即可", "点击开户",
+        "网址复制浏览器打开", "老师已助上千人"
+      ]
+    },
+    "app_download": {
+      "label": "app 下载引用",
+      "severity": "high",
+      "keywords": [
+        "app下载", "app 下载", "APP下载", "下载安装", "手机版下载", "客户端",
+        "下载软件", "官方版大厅", "点击下载", "下载", "app", "APP", "官网入口",
+        "官方网站", "官网", "免费永久计划app"
+      ]
+    },
+    "link_reference": {
+      "label": "外部与被混淆的链接引用",
+      "severity": "medium",
+      "keywords": []
+    }
+  },
+  "rules": [
+    {
+      "id": "TEXT_KEYWORD",
+      "category": "gambling_promotion",
+      "severity": "high",
+      "type": "keyword",
+      "description": "命中博彩推广、充值优惠或投注平台措辞"
+    },
+    {
+      "id": "RETURN_PROMISE",
+      "category": "guaranteed_return",
+      "severity": "high",
+      "type": "keyword",
+      "description": "命中必中、稳赚、高胜率等保证收益宣称"
+    },
+    {
+      "id": "CONTACT_SOLICIT",
+      "category": "contact_diversion",
+      "severity": "high",
+      "type": "keyword",
+      "description": "命中一对一指导、社群或即时通讯引流措辞"
+    },
+    {
+      "id": "APP_REFERENCE",
+      "category": "app_download",
+      "severity": "high",
+      "type": "keyword",
+      "description": "命中 app、客户端或下载安装引用"
+    },
+    {
+      "id": "CONTACT_ID",
+      "category": "contact_diversion",
+      "severity": "high",
+      "type": "regex",
+      "pattern": "(?:QQ|qq|微信|WX|wx)\\s*[:：号]?\\s*[A-Za-z0-9_-]{5,20}",
+      "description": "命中显式 QQ 或微信号码"
+    },
+    {
+      "id": "OBFUSCATED_DOMAIN",
+      "category": "link_reference",
+      "severity": "high",
+      "type": "regex",
+      "pattern": "(?:[A-Za-z0-9.]\\p{M}){3,}",
+      "flags": "u",
+      "description": "命中组合字符伪装域名（如 H̲F̲3̲3̲6̲.̲C̲C̲）"
+    },
+    {
+      "id": "MATH_DOMAIN",
+      "category": "link_reference",
+      "severity": "high",
+      "type": "regex",
+      "pattern": "[𝟎-𝟗𝐀-𝐙𝐚-𝐳]{2,}(?:\\.[𝟎-𝟗𝐀-𝐙𝐚-𝐳]{2,})+|(?:www\\.)[𝟎-𝟗𝐀-𝐙𝐚-𝐳]{2,}\\.[𝟎-𝟗𝐀-𝐙𝐚-𝐳]{2,}",
+      "flags": "iu",
+      "description": "命中数学粗体字形伪装域名（如 𝟗𝟓𝐇𝐅.𝐕𝐈𝐏）"
+    },
+    {
+      "id": "EXTERNAL_URL",
+      "category": "link_reference",
+      "severity": "medium",
+      "type": "regex",
+      "pattern": "https?:\\/\\/[^\\s)\\]>\"']+|www\\.[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
+      "flags": "i",
+      "ignoreHosts": ["postimg.cc", "i.postimg.cc"],
+      "description": "命中外部 HTTP(S) 或 www 链接（排除图片托管域名）"
+    }
+  ]
+}
