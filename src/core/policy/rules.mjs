@@ -183,3 +183,13 @@ export function resolvePolicyConfig(config) {
     rules,
   };
 }
+
+export function loadPolicyConfig(configPath) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(configPath, 'utf8'));
+  } catch (error) {
+    throw new PipelineError(`Cannot read policy config at ${configPath}: ${error.message}`, 'POLICY_CONFIG_READ_ERROR');
+  }
+  return resolvePolicyConfig(raw);
+}
