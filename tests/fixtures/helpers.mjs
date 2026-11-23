@@ -9,3 +9,17 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FIXTURES_DIR = dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = resolve(FIXTURES_DIR, '../..');
+
+export const FIXTURE_PATHS = Object.freeze({
+  validLegacy: 'valid/C-0001-valid-legacy.md',
+  validReference: 'valid/referenced.md',
+  missingFrontmatter: 'missing-frontmatter/2026缺少元数据文档--示例财经.md',
+  duplicateIdA: 'duplicate-id/duplicate-a.md',
+  duplicateIdB: 'duplicate-id/duplicate-b.md',
+  invalidEncoding: 'invalid-encoding/2026非法编码文档--示例财经.md',
+  brokenLink: 'broken-link/2026损坏链接文档--示例财经.md',
+  brokenLinkReference: 'broken-link/referenced.md',
+  empty: 'empty/2026空文档--示例财经.md',
+  highRisk: 'high-risk/2026第一爆评：快3导师带赚两期必中--示例财经.md',
+});
