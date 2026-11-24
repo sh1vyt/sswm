@@ -23,3 +23,12 @@ export const FIXTURE_PATHS = Object.freeze({
   empty: 'empty/2026空文档--示例财经.md',
   highRisk: 'high-risk/2026第一爆评：快3导师带赚两期必中--示例财经.md',
 });
+
+export function fixturePath(relativePath) {
+  const target = isAbsolute(relativePath) ? relativePath : resolve(FIXTURES_DIR, relativePath);
+  if (!target.startsWith(FIXTURES_DIR)) {
+    throw new Error(`Fixture path escapes tests/fixtures: ${relativePath}`);
+  }
+  return target;
+}
+
