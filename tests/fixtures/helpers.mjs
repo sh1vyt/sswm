@@ -32,3 +32,14 @@ export function fixturePath(relativePath) {
   return target;
 }
 
+export function readFixture(relativePath) {
+  return readFileSync(fixturePath(relativePath));
+}
+
+export function readFixtureText(relativePath) {
+  return readFileSync(fixturePath(relativePath), 'utf8');
+}
+
+export function fixtureBytes(relativePath) {
+  return readFixture(relativePath);
+}
