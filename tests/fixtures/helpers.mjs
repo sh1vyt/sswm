@@ -43,3 +43,14 @@ export function readFixtureText(relativePath) {
 export function fixtureBytes(relativePath) {
   return readFixture(relativePath);
 }
+
+export function listFixtureGroups() {
+  return readdirSync(FIXTURES_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export function repoPath(...segments) {
+  return join(REPO_ROOT, ...segments);
+}
