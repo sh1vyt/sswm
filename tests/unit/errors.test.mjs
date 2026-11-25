@@ -101,3 +101,24 @@ test('compareIssues orders by severity, path, line, column, code, field', () => 
   assert.equal(compareIssues(b, a), 1);
   assert.equal(compareIssues(a, c), -1);
 });
+
+test('formatIssue, formatIssues and toIssueJSON accept plain descriptors', () => {
+  const descriptor = { code: 'X', severity: 'warning', message: 'm', filePath: 'a.md', line: 2 };
+  assert.equal(formatIssue(descriptor), '[warning] X a.md:2: m');
+  assert.equal(formatIssues([descriptor, descriptor]).split('\n').length, 2);
+  assert.equal(toIssueJSON(descriptor).code, 'X');
+  const aggregate = new ValidationError([descriptor]);
+  assert.equal(toIssueJSON(aggregate).issues.length, 1);
+});
+
+test('type assertion helpers reject invalid input with stable codes', () => {
+  assert.equal(assertObject({ a: 1 }, 'opts'), undefined ?? assertObject({ a: 1 }, 'opts'));
+  assert.throws(() => assertObject([], 'opts', 'BAD'), { code: 'BAD' });
+  assert.throws(() => assertObject(null, 'opts'), { code: 'INVALID_OPTIONS' });
+  assert.equal(assertNonEmptyString(' ok ', 'name'), ' ok ');
+  assert.throws(() => assertNonEmptyString('  ', 'name'), { code: 'INVALID_INPUT' });
+  assert.throws(() => assertStringArray(['a', ''], 'list'), { code: 'INVALID_CONFIG' });
+  assert.equal(assertSafeBasename('2026标题--来源.md'), '2026标题--来源.md');
+  assert.throws(() => assertSafeBasename('../escape.md'), { code: 'UNSAFE_FILENAME' });
+  assert.throws(() => assertSafeBasename('notes.txt'), { code: 'INVALID_FILENAME' });
+});
