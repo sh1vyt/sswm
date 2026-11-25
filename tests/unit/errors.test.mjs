@@ -51,3 +51,26 @@ test('ValidationIssue.toJSON omits null locations', () => {
     severity: 'error', code: 'X', message: 'm', filePath: 'a.md', value: 42,
   });
 });
+
+test('StructuredError exposes location and formats consistently', () => {
+  const error = new StructuredError('bad config', {
+    code: 'INVALID_CONFIG', severity: 'warning', filePath: 'config/pipeline.json', line: 8, field: 'input',
+  });
+  assert.equal(error.name, 'StructuredError');
+  assert.deepEqual(error.location, { filePath: 'config/pipeline.json', line: 8, field: 'input' });
+  assert.equal(error.format(), '[warning] INVALID_CONFIG config/pipeline.json:8 [input]: bad config');
+  assert.equal(error.toIssue().code, 'INVALID_CONFIG');
+  assert.deepEqual(error.toJSON(), error.toIssue().toJSON());
+});
+
+test('PipelineError supports positional and object signatures', () => {
+  const positional = new PipelineError('bad', 'BAD_CODE', { key: 1 });
+  assert.equal(positional.code, 'BAD_CODE');
+  assert.deepEqual(positional.details, { key: 1 });
+  assert.equal(positional.severity, 'error');
+  const object = new PipelineError('bad', { code: 'OTHER', severity: 'warning', filePath: 'x.md' });
+  assert.equal(object.code, 'OTHER');
+  assert.equal(object.severity, 'warning');
+  assert.equal(object.filePath, 'x.md');
+  assert.equal(new PipelineError('m').code, 'PIPELINE_ERROR');
+});
