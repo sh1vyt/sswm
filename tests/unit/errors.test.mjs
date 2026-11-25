@@ -74,3 +74,30 @@ test('PipelineError supports positional and object signatures', () => {
   assert.equal(object.filePath, 'x.md');
   assert.equal(new PipelineError('m').code, 'PIPELINE_ERROR');
 });
+
+test('ValidationError sorts issues by severity and location and aggregates format', () => {
+  const error = new ValidationError([
+    { code: 'INFO', severity: 'info', message: 'notice', filePath: 'b.md', line: 2 },
+    { code: 'ERR', severity: 'error', message: 'fatal', filePath: 'b.md', line: 3 },
+    { code: 'WARN', severity: 'warning', message: 'careful', filePath: 'a.md', line: 1 },
+  ], { code: 'CONTENT_VALIDATION_FAILED' });
+  assert.equal(error.name, 'ValidationError');
+  assert.equal(error.code, 'CONTENT_VALIDATION_FAILED');
+  assert.equal(error.hasErrors(), true);
+  assert.deepEqual(error.issues.map((issue) => issue.code), ['ERR', 'WARN', 'INFO']);
+  assert.equal(error.filePath, 'b.md');
+  assert.equal(error.line, 3);
+  assert.equal(error.format().split('\n').length, 3);
+  assert.equal(error.toJSON().issues.length, 3);
+  assert.equal(new ValidationError([{ code: 'W', severity: 'warning', message: 'm' }]).hasErrors(), false);
+  assert.equal(new ValidationError('single message', { code: 'SINGLE' }).issues[0].code, 'SINGLE');
+});
+
+test('compareIssues orders by severity, path, line, column, code, field', () => {
+  const a = new ValidationIssue({ code: 'A', severity: 'error', message: 'm', filePath: 'a.md', line: 1, field: 'id' });
+  const b = new ValidationIssue({ code: 'B', severity: 'error', message: 'm', filePath: 'a.md', line: 1, field: 'slug' });
+  const c = new ValidationIssue({ code: 'A', severity: 'info', message: 'm', filePath: 'a.md', line: 1 });
+  assert.equal(compareIssues(a, b), -1);
+  assert.equal(compareIssues(b, a), 1);
+  assert.equal(compareIssues(a, c), -1);
+});
