@@ -143,3 +143,56 @@ export function runUnitTests(root, ciPolicy, { spawn = spawnSync } = {}) {
   };
 }
 
+export function runValidation(root = DEFAULT_ROOT, {
+  ciPolicy = null,
+  configPath = DEFAULT_CI_POLICY_PATH,
+  gates = null,
+  files = null,
+  spawn = spawnSync,
+} = {}) {
+  assertObject({ root }, 'Validation options');
+  const resolvedRoot = resolve(root);
+  const policy = ciPolicy ?? loadCiPolicyConfig(resolvedRoot, configPath);
+  const selected = new Set(gates ?? ['format', 'content', 'policy', 'tests']);
+  const report = {
+    schemaVersion: 1,
+    passed: true,
+    gates: [],
+  };
+  const add = (result, enabled) => {
+    if (!enabled) return;
+    report.gates.push(result);
+    if (!result.passed) report.passed = false;
+  };
+  if (selected.has('format')) {
+    const enabled = policy.gates.format.enabled !== false;
+    add(validateFormatting(resolvedRoot, policy), enabled);
+  }
+  if (selected.has('content')) {
+    const enabled = policy.gates.content.enabled !== false;
+    add(validateContentCorpus(resolvedRoot, policy, { files }), enabled);
+  }
+  if (selected.has('policy')) {
+    const enabled = policy.gates.policy.enabled !== false;
+    add(validatePolicyCorpus(resolvedRoot, policy, { files }), enabled);
+  }
+  if (selected.has('tests')) {
+    const enabled = policy.gates.tests.enabled !== false;
+    add(runUnitTests(resolvedRoot, policy, { spawn }), enabled);
+  }
+  return report;
+}
+
+export function summarizeReport(report) {
+  return report.gates.map((gate) => {
+    const detail = [];
+    if (gate.checked !== undefined) detail.push(`${gate.checked} files`);
+    if (gate.errors?.length) detail.push(`${gate.errors.length} errors`);
+    if (gate.warnings?.length) detail.push(`${gate.warnings.length} warnings`);
+    if (gate.issues?.length && gate.errors === undefined) detail.push(`${gate.issues.length} issues`);
+    if (gate.limitErrors?.length) detail.push(gate.limitErrors.join('; '));
+    if (gate.status !== undefined) detail.push(`exit ${gate.status}`);
+    return `[${gate.passed ? 'PASS' : 'FAIL'}] ${gate.gate}${detail.length ? `: ${detail.join(', ')}` : ''}`;
+  });
+}
+
