@@ -13,3 +13,11 @@ function assertBoolean(value, name) {
   }
   return value;
 }
+
+function assertNonNegativeInteger(value, name) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new PipelineError(`${name} must be a non-negative integer`, 'INVALID_CI_POLICY');
+  }
+  return value;
+}
+
