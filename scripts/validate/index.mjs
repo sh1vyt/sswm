@@ -87,3 +87,59 @@ export function validateContentCorpus(root, ciPolicy, { files = null } = {}) {
   };
 }
 
+export function validatePolicyCorpus(root, ciPolicy, { files = null } = {}) {
+  const pipelinePath = resolve(root, ciPolicy.pipeline.configPath);
+  const pipeline = JSON.parse(readFileSync(pipelinePath, 'utf8'));
+  const policyPath = resolve(root, ciPolicy.pipeline.policyConfigPath);
+  const policyConfig = loadPolicyConfig(policyPath);
+  const targets = files ?? collectLegacyMarkdown(root, {
+    input: pipeline.input ?? '.',
+    ignore: pipeline.scanner?.ignore ?? [],
+  });
+  const results = targets.map((relativePath) => ({
+    relativePath,
+    content: readFileSync(resolve(root, relativePath), 'utf8'),
+  }));
+  const evaluation = evaluatePolicy(results, { config: policyConfig, root });
+  const reviewQueue = evaluation.reviewQueue ?? [];
+  const quarantined = evaluation.quarantine ?? reviewQueue.filter((item) => item.action === 'quarantine');
+  const limits = ciPolicy.reviewQueue;
+  const limitErrors = [];
+  const checkLimit = (label, count, max) => {
+    const ceiling = assertPositiveOrZeroInteger(max, `reviewQueue.${label}`);
+    if (count > ceiling) {
+      limitErrors.push(`${label} exceeded threshold: ${count} > ${ceiling}`);
+    }
+  };
+  if (limits.failOnOverflow !== false) {
+    checkLimit('maxDocuments', reviewQueue.length, limits.maxDocuments);
+    checkLimit('maxQuarantined', quarantined.length, limits.maxQuarantined);
+    checkLimit('maxFindings', evaluation.findings.length, limits.maxFindings);
+  }
+  return {
+    gate: 'policy',
+    passed: limitErrors.length === 0,
+    ...evaluation,
+    reviewQueue,
+    quarantined,
+    limitErrors,
+  };
+}
+
+export function runUnitTests(root, ciPolicy, { spawn = spawnSync } = {}) {
+  const [command, ...args] = ciPolicy.pipeline.testCommand;
+  const result = spawn(command, args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+  return {
+    gate: 'tests',
+    passed: result.status === 0,
+    command: ciPolicy.pipeline.testCommand.join(' '),
+    status: result.status,
+    output: output.slice(-4000),
+  };
+}
+
