@@ -196,3 +196,54 @@ export function summarizeReport(report) {
   });
 }
 
+export function main(argv = process.argv.slice(2), { stdout = console.log, stderr = console.error } = {}) {
+  let root = DEFAULT_ROOT;
+  let configPath = DEFAULT_CI_POLICY_PATH;
+  let gates = null;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === '--help' || token === '-h') {
+      stdout([
+        'Usage: node scripts/validate/index.mjs [options]',
+        '',
+        'Options:',
+        '  --root <path>     Repository root (default: repository checkout)',
+        '  --config <path>   CI policy config (default: config/ci-policy.json)',
+        '  --gates <list>    Comma-separated gates: format,content,policy,tests',
+      ].join('\n'));
+      return 0;
+    }
+    const match = token.match(/^--(root|config|gates)(?:=(.*))?$/);
+    if (!match) {
+      stderr(`[validate] Unknown argument: ${token}`);
+      return 1;
+    }
+    const [, key, inline] = match;
+    const value = inline ?? argv[++index];
+    if (value === undefined || value.startsWith('--')) {
+      stderr(`[validate] Missing value for --${key}`);
+      return 1;
+    }
+    if (key === 'root') root = resolve(value);
+    else if (key === 'config') configPath = value;
+    else gates = value.split(',').map((item) => item.trim()).filter(Boolean);
+  }
+  try {
+    const report = runValidation(root, { configPath, gates });
+    for (const line of summarizeReport(report)) stdout(line);
+    if (!report.passed) {
+      for (const gate of report.gates.filter((item) => !item.passed)) {
+        if (gate.limitErrors?.length) gate.limitErrors.forEach((msg) => stderr(`[validate] ${msg}`));
+        if (gate.output) stderr(gate.output);
+      }
+    }
+    return report.passed ? 0 : 1;
+  } catch (error) {
+    stderr(`[validate] ${error.code ?? 'VALIDATION_ERROR'}: ${error.message}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main();
+}
