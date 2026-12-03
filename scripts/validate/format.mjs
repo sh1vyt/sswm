@@ -53,3 +53,26 @@ export function checkMarkdownFormat(root, filePath) {
   }
   return issues;
 }
+
+export function checkFormat(root, ciPolicy, { files = null } = {}) {
+  const resolvedRoot = resolve(root);
+  const targets = files ?? walkFiles(resolvedRoot, resolvedRoot);
+  const issues = [];
+  let checked = 0;
+  for (const file of targets.sort()) {
+    const full = resolve(resolvedRoot, file);
+    if (file.split(sep).includes('tests') || file.startsWith(`tests${sep}`)) continue;
+    if (!statSync(full).isFile()) continue;
+    checked += 1;
+    if (file.endsWith('.json')) issues.push(...checkJsonFormat(resolvedRoot, file));
+    else if (file.endsWith('.md')) issues.push(...checkMarkdownFormat(resolvedRoot, file));
+  }
+  return {
+    gate: 'format',
+    passed: issues.length === 0,
+    checked,
+    issues,
+    errors: issues,
+    warnings: [],
+  };
+}
