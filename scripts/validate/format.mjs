@@ -39,3 +39,17 @@ export function checkJsonFormat(root, filePath) {
   }
   return [];
 }
+
+export function checkMarkdownFormat(root, filePath) {
+  const raw = readFileSync(resolve(root, filePath), 'utf8');
+  const issues = [];
+  if (raw.includes('\r\n')) {
+    issues.push({ ...describeLocation(filePath, null, null), message: 'Markdown file contains CRLF line endings' });
+  }
+  if (!raw.endsWith('\n')) {
+    issues.push({ ...describeLocation(filePath, null, null), message: 'Markdown file missing trailing newline' });
+  } else if (raw.endsWith('\n\n')) {
+    issues.push({ ...describeLocation(filePath, null, null), message: 'Markdown file has extra trailing blank lines' });
+  }
+  return issues;
+}
