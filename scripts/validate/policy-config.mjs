@@ -61,3 +61,13 @@ export function resolveCiPolicy(raw) {
     reviewQueue: { ...reviewQueue, maxDocuments, maxQuarantined, maxFindings },
   };
 }
+
+export function loadCiPolicy(configPath = DEFAULT_CI_POLICY_PATH) {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(configPath, 'utf8'));
+  } catch (error) {
+    throw new PipelineError(`Cannot read CI policy at ${configPath}: ${error.message}`, 'CI_POLICY_READ_ERROR');
+  }
+  return resolveCiPolicy(raw);
+}
