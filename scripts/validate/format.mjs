@@ -17,3 +17,25 @@ function walkFiles(root, dir, files = []) {
   }
   return files;
 }
+
+function describeLocation(item, line, column) {
+  return { filePath: item, line, column, severity: 'error', code: 'FORMAT_ERROR' };
+}
+
+export function checkJsonFormat(root, filePath) {
+  const raw = readFileSync(resolve(root, filePath), 'utf8');
+  if (raw.includes('\r\n')) {
+    return [{ ...describeLocation(filePath, null, null), message: 'JSON file contains CRLF line endings' }];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    return [{ ...describeLocation(filePath, null, null), message: `Invalid JSON: ${error.message}` }];
+  }
+  const expected = `${JSON.stringify(parsed, null, JSON_INDENT)}\n`;
+  if (raw !== expected) {
+    return [{ ...describeLocation(filePath, null, null), message: 'JSON is not canonically formatted (2-space indent, LF, trailing newline)' }];
+  }
+  return [];
+}
