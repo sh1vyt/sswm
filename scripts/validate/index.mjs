@@ -48,3 +48,42 @@ export function validateFormatting(root, ciPolicy) {
   return checkFormat(root, ciPolicy);
 }
 
+export function validateContentCorpus(root, ciPolicy, { files = null } = {}) {
+  const pipelinePath = resolve(root, ciPolicy.pipeline.configPath);
+  const pipeline = JSON.parse(readFileSync(pipelinePath, 'utf8'));
+  const rulesPath = resolve(root, ciPolicy.pipeline.validationRulesPath);
+  const rules = loadValidationRules(rulesPath, { root });
+  const targets = files ?? collectLegacyMarkdown(root, {
+    input: pipeline.input ?? '.',
+    ignore: pipeline.scanner?.ignore ?? [],
+  });
+  const issues = [];
+  let checked = 0;
+  for (const relativePath of targets) {
+    const absolutePath = resolve(root, relativePath);
+    const content = readFileSync(absolutePath);
+    const result = validateContent({
+      relativePath,
+      absolutePath,
+      content,
+      baseDir: root,
+      root,
+      rules,
+    });
+    checked += 1;
+    for (const issue of result.issues ?? []) {
+      issues.push(issue);
+    }
+  }
+  const errors = issues.filter((issue) => issue.severity === 'error' || issue.isFatal);
+  const warnings = issues.filter((issue) => issue.severity === 'warning');
+  return {
+    gate: 'content',
+    passed: errors.length === 0 && (!ciPolicy.strict.failOnValidationWarning || warnings.length === 0),
+    checked,
+    errors,
+    warnings,
+    issues,
+  };
+}
+
