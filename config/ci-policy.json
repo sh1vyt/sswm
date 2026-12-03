@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "description": "CI gate thresholds for format checks, content validation, policy checks, unit tests and catalog snapshot regression.",
+  "pipeline": {
+    "configPath": "config/pipeline.json",
+    "validationRulesPath": "config/validation-rules.json",
+    "policyConfigPath": "config/policy-keywords.json",
+    "snapshotPath": "tests/snapshots/catalog.snapshot.json",
+    "testCommand": ["node", "--test"]
+  },
+  "gates": {
+    "format": {
+      "enabled": true,
+      "severity": "error",
+      "description": "Verify JSON configs are deterministic and Markdown references end with a single newline."
+    },
+    "content": {
+      "enabled": true,
+      "severity": "error",
+      "description": "Run structural and boundary validation against the validation rules config."
+    },
+    "policy": {
+      "enabled": true,
+      "severity": "error",
+      "description": "Evaluate high-risk keyword and regex rules without mutating source content."
+    },
+    "tests": {
+      "enabled": true,
+      "severity": "error",
+      "description": "Execute the full Node.js unit test suite."
+    },
+    "snapshot": {
+      "enabled": true,
+      "severity": "error",
+      "description": "Compare the generated catalog against the committed baseline snapshot."
+    }
+  },
+  "strict": {
+    "enabled": true,
+    "failOnValidationError": true,
+    "failOnValidationWarning": false,
+    "failOnUnparseableFilename": true
+  },
+  "reviewQueue": {
+    "maxDocuments": 0,
+    "maxQuarantined": 0,
+    "maxFindings": 0,
+    "failOnOverflow": true,
+    "description": "Legacy corpus is frozen at baseline; any new or escalated review/quarantine item blocks the build."
+  }
+}
